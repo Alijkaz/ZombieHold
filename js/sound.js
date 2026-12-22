@@ -41,7 +41,8 @@ export class Sound {
       this.buf[f] = { b, at: Math.max(0, i / b.sampleRate - 0.002) };
     } catch (e) { console.warn('sound failed to load:', f, e); }
   }
-  level() { if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ac.currentTime, 0.02); }
+  level() { if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume * (this.ducked || 1), this.ac.currentTime, 0.08); }
+  duck(k) { if (k !== (this.ducked || 1)) { this.ducked = k; this.level(); } }
   mute() { this.muted = !this.muted; this.level(); }
   setVolume(v) { this.volume = v; this.level(); }
 

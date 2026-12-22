@@ -1,5 +1,6 @@
 import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
+import { Voice } from './voice.js';
 const S = window.S;
 const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
@@ -19,6 +20,8 @@ const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); retur
 const snd = new Sound(), helps = new Map(); // helps = who shouted when, for the radar
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
+const voice = new Voice(snd, (b) => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 30000) ws.send(b); }, (m) => feed.push({ m, at: performance.now() }));
+
 // ---------- network ----------
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 $('name').value = store.get('zh-name') || '';
@@ -30,9 +33,9 @@ $('join').onsubmit = (e) => {
   const url = new URL('ws', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = '';
   ws = new WebSocket(url);
   ws.onopen = () => send({ t: 'join', name, room });
-  ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
+  ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
-    if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = true; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
+    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = true; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
     $('menu').hidden = false; $('hud').hidden = true;
     $('err').textContent = ev.code === 4000 ? 'That room is full.' : 'Connection lost. Press Join to get back in.';
   };
@@ -40,7 +43,7 @@ $('join').onsubmit = (e) => {
 };
 function onMessage(m) {
   if (m.t === 'hi') {
-    myId = m.id; $('menu').hidden = true; $('hud').hidden = false; $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked();
+    myId = m.id; $('menu').hidden = true; $('hud').hidden = false; $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
     const u = new URL(location.href); u.searchParams.set('room', m.room); history.replaceState(null, '', u); // the address bar is now the invite link
     return;
   }
@@ -107,16 +110,19 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyR') send({ t: 'reload' });
   else if (e.code === 'KeyG') send({ t: 'ready' });
   else if (e.code === 'KeyH') send({ t: 'help' });
+  else if (e.code === 'KeyV') voice.press(true);
   else if (e.code === 'KeyM') snd.mute();
   else if (e.code === 'Escape') { mode = null; hud(); }
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyV') voice.press(false); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; });
 // Ctrl+W closes the tab and pages can't block it, so at least make the browser ask first
 addEventListener('beforeunload', (e) => { if (ws && me) { e.preventDefault(); e.returnValue = ''; } });
 
 // mouse look
 sens = +store.get('zh-sens') || 1; $('sens').value = sens; snd.volume = +(store.get('zh-vol') ?? 0.8); $('vol').value = snd.volume; $('vol').oninput = (e) => { snd.setVolume(+e.target.value); store.set('zh-vol', e.target.value); };
+voice.mode = store.get('zh-mic') || 'ptt'; $('mic').value = voice.mode; $('mic').onchange = (e) => { store.set('zh-mic', e.target.value); voice.setMode(e.target.value); };
+voice.volume = +(store.get('zh-voice') ?? 1); $('voice').value = voice.volume; $('voice').oninput = (e) => { voice.setVolume(+e.target.value); store.set('zh-voice', e.target.value); };
 $('sens').oninput = (e) => { sens = +e.target.value; store.set('zh-sens', sens); };
 function lock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 $('resume').onclick = lock; cv.onclick = () => { if (me && !locked()) lock(); };
@@ -193,7 +199,7 @@ function hud() {
   text($('help'), mode === 'sell' ? 'Look at a building and click to sell it. Right click to cancel' : mode ? 'Look at the ground and click to place. Right click to cancel' : prep ? 'Q, E, F to build, 1-5 to buy guns. Press G when ready' : '');
   for (const x of buttons) { const s = x.state(p); x.b.className = (s.on ? 'on' : '') + (!s.owned && p[8] < x.cost ? ' poor' : ''); text(x.sm, s.note || (s.owned ? 'owned' : '$' + x.cost)); }
   const t = $('team'); t.textContent = '';
-  for (const q of cur.p) { const r = t.insertRow(); for (const v of [q[1] + (prep && q[10] ? ' ✓' : ''), q[7] ? 'down' : q[5] + ' hp', '$' + q[8], q[9] + ' kills']) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); }
+  for (const q of cur.p) { const r = t.insertRow(); for (const v of [q[1] + (prep && q[10] ? ' ✓' : '') + (voice.isTalking(q[0]) || (q[0] === myId && voice.live) ? ' 🔊' : ''), q[7] ? 'down' : q[5] + ' hp', '$' + q[8], q[9] + ' kills']) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); }
   const now = performance.now(); feed = feed.filter((f) => now - f.at < 7000);
   $('feed').innerText = feed.map((f) => f.m).join('\n');
 }
@@ -242,12 +248,12 @@ function frame(now) {
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7];
     }
-    scene.core = CORE; snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); drawRadar(scene);
+    scene.core = CORE; snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
     $('bite').style.opacity = bite; if (bite > 0) $('bite').style.transform = `rotate(${Math.atan2(biteAt[1] - me.y, biteAt[0] - me.x) - look.a}rad)`;
   }
   view.draw(scene);
 }
-window.ZH = { view, snd, look, free: false, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; } }; // for poking around in the console; free = play without mouse lock (tests)
+window.ZH = { view, snd, voice, look, free: false, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; } }; // for poking around in the console; free = play without mouse lock (tests)
 if (view) requestAnimationFrame(frame);

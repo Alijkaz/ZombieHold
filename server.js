@@ -6,11 +6,12 @@ const path = require('path');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const { Room } = require('./sim.js');
+const { VOICE } = require('./js/shared.js');
 
 const PORT = +process.env.PORT || 8095;
 const MAX_PLAYERS = 8, MAX_ROOMS = 30;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
-const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/models.js', 'js/sound.js', 'lib/three.min.js']; // only these are served
+const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/models.js', 'js/sound.js', 'js/voice.js', 'js/mic.js', 'lib/three.min.js']; // only these are served
 
 const server = http.createServer((req, res) => {
   const rel = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';
@@ -26,12 +27,24 @@ const server = http.createServer((req, res) => {
 const rooms = new Map();
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n) : '');
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 });
+// Voice packets are passed on as they are, only to players close enough to hear them.
+function voice(room, me, raw) {
+  if (raw.length !== 641) return;
+  const now = Date.now(); me.talk = Math.min(40, (me.talk ?? 40) + (now - (me.talkAt ?? now)) * 0.03); me.talkAt = now; if (me.talk < 1) return; me.talk--; // 25 packets/s is normal, 30/s is the limit
+  let out = null;
+  for (const p of room.players.values()) {
+    if (p === me || Math.hypot(p.x - me.x, p.y - me.y) > VOICE || p.ws.readyState !== 1 || p.ws.bufferedAmount > 30000) continue; // on a slow line, drop voice before game updates
+    if (!out) { out = Buffer.allocUnsafe(raw.length + 2); out.writeUInt16LE(me.id & 65535, 0); raw.copy(out, 2); }
+    p.ws.send(out);
+  }
+}
 wss.on('connection', (ws) => {
   let room = null, me = null;
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
-  ws.on('message', (raw) => {
+  ws.on('message', (raw, binary) => {
+    if (binary) { if (me) voice(room, me, raw); return; }
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
     if (me) { room.message(me, m); return; }
@@ -42,7 +55,7 @@ wss.on('connection', (ws) => {
     if (!room) rooms.set(key, (room = new Room(key)));
     // the building list is only sent when it changes, so never drop a snapshot: cut off hopelessly slow clients instead
     me = room.join(str(m.name, 14) || 'Survivor', (s) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > 1e6) ws.terminate(); else ws.send(s); });
-    ws.send(JSON.stringify({ t: 'hi', id: me.id, room: key }));
+    me.ws = ws; ws.send(JSON.stringify({ t: 'hi', id: me.id, room: key }));
   });
   ws.on('close', () => { if (!me) return; room.leave(me); if (!room.players.size) rooms.delete(room.name); }); // empty room = game over
 });

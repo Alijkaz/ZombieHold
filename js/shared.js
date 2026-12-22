@@ -3,6 +3,7 @@
 (function (root, make) { if (typeof module === 'object') module.exports = make(); else root.S = make(); })(this, function () {
   'use strict';
   const T = 40, W = 60, H = 40;            // tile size (px), map size (tiles)
+  const VOICE = 750;                       // how far voice chat carries (map px)
   const DT = 1 / 30;                       // one simulation / input step
   const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, cash: 200, buildRange: 260, eye: 42, step: 18, run: 1.5, crouch: 0.5, crouchEye: 26 }; // run/crouch = speed multipliers, eye = camera height, step = how much higher you stand on a barricade
   // up = take-off speed, air = how hard you can steer in the air, max = bunny hop speed limit, grip = how fast the ground takes hold
@@ -104,5 +105,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, PLAYER, JUMP, CORE, DIFFICULTY, HEAD, HEADSHOT, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, DIFFICULTY, HEAD, HEADSHOT, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
 });

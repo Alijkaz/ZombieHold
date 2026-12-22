@@ -50,6 +50,9 @@ button,input{font:inherit;color:inherit}
 #pause h2{margin:0;color:var(--acc)}#pause p{margin:0;color:#cfd5c9}#pause label{display:flex;gap:10px;align-items:center}#pause input{flex:1}
 #pause button{padding:12px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:17px;cursor:pointer}#pause button+button{background:#39413a;color:#fff}
 @media(max-width:1240px){#radar{bottom:120px}}
+#talk{position:absolute;left:12px;bottom:112px;background:var(--panel);color:#7dff6a;font-weight:700;padding:6px 12px;border-radius:8px}
+#pause select{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #475047;background:#0c0f0d;color:#fff}
+@media(max-width:1180px){#talk{bottom:220px}}
 </style>
 </head>
 <body>
@@ -63,14 +66,17 @@ button,input{font:inherit;color:inherit}
   <canvas id="radar" width="360" height="360"></canvas>
   <div id="big"></div>
   <div id="me"><div id="cash"></div><div id="ammo"></div><div class="bar" id="hp"><i></i></div></div>
+  <div id="talk" hidden>Talking</div>
   <div id="help"></div>
   <div id="bars"></div>
 </div>
 <div id="pause" hidden><div>
   <h2>Paused (the game keeps going)</h2>
-  <p>WASD move, Shift run, Space jump, Ctrl or C crouch. Hold Space to keep hopping, and in the air hold A or D while turning the same way to gain speed. Left mouse shoots, right mouse aims. Mouse wheel or 1-5 switches guns, R reloads. Q, E and F build, X sells. H shouts HELP. G ready, M mute, Esc frees the mouse.</p>
+  <p>WASD move, Shift run, Space jump, Ctrl or C crouch. Hold Space to keep hopping, and in the air hold A or D while turning the same way to gain speed. Left mouse shoots, right mouse aims. Mouse wheel or 1-5 switches guns, R reloads. Q, E and F build, X sells. H shouts HELP, hold V to talk to players near you. G ready, M mute, Esc frees the mouse.</p>
   <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
   <label>Volume <input id="vol" type="range" min="0" max="1" step="0.02"></label>
+  <label>Voice chat <select id="mic"><option value="ptt">Hold V to talk</option><option value="open">Always on</option><option value="off">Microphone off</option></select></label>
+  <label>Voice volume <input id="voice" type="range" min="0" max="2" step="0.05"></label>
   <button id="resume">Play</button><button id="full">Play in fullscreen</button>
 </div></div>
 <div id="menu"><form id="join">
