@@ -6,4 +6,5 @@ services:
       - "${PORT:-8095}:${PORT:-8095}" # host port = container port. e.g. PORT=9000 docker compose up -d
     environment:
       - PORT=${PORT:-8095}
+    init: true # lets "docker compose down" and redeploys stop it at once
     restart: unless-stopped

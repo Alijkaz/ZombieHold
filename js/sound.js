@@ -5,6 +5,7 @@
 const T = {
   pistol: { f: ['pistol'], v: 0.75, echo: 0.35, far: 2.5 }, smg: { f: ['smg'], v: 0.6, echo: 0.4, far: 2.5, vary: 0.05 }, shotgun: { f: ['shotgun'], v: 0.95, echo: 0.5, far: 3 },
   rifle: { f: ['rifle'], v: 0.75, echo: 0.35, far: 3 }, minigun: { f: ['minigun'], v: 0.6, echo: 0.25, far: 3, vary: 0.05 }, turret: { f: ['smg'], v: 0.4, r: 0.82, echo: 0.3, far: 1.6, gap: 40 }, cannon: { f: ['cannon'], v: 0.8, echo: 0.5, far: 3 },
+  blast: { f: ['boom'], v: 1.1, r: 1.12, echo: 0.55, far: 4 }, toss: { f: ['grass2', 'grass3'], v: 0.5, r: 1.7 }, pin: { f: ['shell'], v: 0.9, r: 1.35 }, bounce: { f: ['casing1', 'casing2'], v: 1.3, r: 0.5, vary: 0.12, gap: 60 },
   boom: { f: ['boom'], v: 0.9, echo: 0.4, far: 3, gap: 60 },
   pistol_out: { f: ['pistol_out'], v: 0.4 }, pistol_in: { f: ['pistol_in'], v: 0.5 }, pistol_rack: { f: ['pistol_rack'], v: 0.55 }, smg_out: { f: ['smg_out'], v: 1 }, smg_in: { f: ['smg_in'], v: 0.55 }, smg_rack: { f: ['smg_rack'], v: 0.55 },
   rifle_out: { f: ['rifle_out'], v: 0.5 }, rifle_in: { f: ['rifle_in'], v: 0.55 }, rifle_rack: { f: ['rifle_rack'], v: 0.5 }, minigun_out: { f: ['smg_out', 'metal'], v: 0.5, r: 0.75 }, minigun_in: { f: ['rifle_in'], v: 0.65, r: 0.7 },

@@ -1,7 +1,7 @@
 // The gun in your hands: models with moving parts, firing and reload animations. It lives in its own small scene,
 // drawn on top of the world so it never pokes through walls. Gun space: +x forward, +y up, +z right, barrel on the x axis.
 import * as THREE from '../lib/three.min.js';
-import { box, cyl, model, solidMat } from './models.js';
+import { box, cyl, ball, model, solidMat } from './models.js';
 const D = '#2c3134', M = '#4a5257', L = '#737d83', WOOD = '#80502d', SKIN = '#e7b48c', SLEEVE = '#4a5548', BRASS = '#d9a93a', X = Math.PI / 2;
 
 // mag/slide/spin move on their own. left = where the left hand rests, sight = height of the sights, m = muzzle, hold = magazine position for the hand
@@ -49,12 +49,14 @@ export class GunView {
     this.right = mesh([box(4.6, 4.2, 4, -1, -4.6, 0.3, SKIN), box(5, 1.2, 1.2, 3, -3.4, 1.6, SKIN), box(24, 5.4, 5.6, -13, -8.4, 1.6, SLEEVE, 0, 0.3)], this.root);
     this.left = mesh([box(4.6, 3.6, 4.4, 0, 0, 0, SKIN), box(1.4, 1.4, 5, 0.6, 1.8, 0.6, SKIN)], this.root);
     this.arm = mesh([box(1, 4.6, 4.6, 0, 0, 0, SLEEVE)], this.root); // stretched from the left hand to the elbow every frame
+    this.nade = mesh([ball(2.6, 0, 0, 0, '#4d5d33'), cyl(1, 1.2, 1.6, 0, 2.8, 0, L, 8), box(1, 3.6, 1.1, 1.5, 1.7, 0, L, 0, 0.35)], this.root); this.nade.visible = false; this.tossT = 1;
     this.fireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 0), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.root.add(this.fireMesh);
     const shell = new THREE.BoxGeometry(1.6, 0.7, 0.7), sm = new THREE.MeshLambertMaterial({ color: BRASS }); this.shells = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(shell, sm); m.visible = false; this.scene.add(m); return { m, life: 0, v: new THREE.Vector3() }; }); this.shellAt = 0;
     this.gun = 0; this.draw = 0; this.kick = 0; this.lit = 0; this.since = 9; this.ads = this.run = this.busy = this.bob = this.swing = this.sway = this.spinV = this.float = 0; this.re = null; this.sound = () => {};
   }
   muzzle() { const k = this.ads; return new THREE.Vector3(mix(7.5, 0, k), mix(-7, -GUNS[this.gun].sight * 0.8, k), -14 - GUNS[this.gun].m * 0.8); } // in camera space
   fire(gun) { this.gun = gun; this.kick = 1; this.lit = 0.04; this.since = 0; this.spinV = 40; if (gun !== 2) this.eject(); }
+  toss() { this.tossT = 0; }
   eject() {
     const s = this.shells[this.shellAt++ % this.shells.length]; s.life = 0.6; s.m.visible = true; const p = this.root.localToWorld(new THREE.Vector3(4, 1.5, 2)); s.m.position.copy(p); s.v.set(22 + Math.random() * 16, 26 + Math.random() * 14, 4 + Math.random() * 8);
   }
@@ -92,6 +94,9 @@ export class GunView {
     else slide = clamp(this.kick * 1.4 - 0.3) * (this.gun === 0 ? 4 : 2.6);
     if (shotgun) hand[0] -= slide * (this.re ? ramp(t, 0.8, 0.86) : 1);
     G.mag.visible = magOn; G.mag.position.set(...mag); G.mag.rotation.z = magTilt; if (G.slide) G.slide.position.x = -slide; if (G.spin) { this.spinV *= Math.exp(-dt * 2.5); G.spin.rotation.x += this.spinV * dt; }
+    this.tossT = Math.min(1, this.tossT + dt / 0.5); const u = this.tossT, throwing = u < 1; // left hand comes up with a grenade and flings it
+    if (throwing) { const back = pulse(u, 0, 0.22, 0.24, 0.42), fling = pulse(u, 0.24, 0.42, 0.6, 1); goto([-6, 3, -13], back); goto([24, 7, -9], fling); }
+    this.nade.visible = throwing && u < 0.4; this.nade.position.set(hand[0] + 1, hand[1] + 3, hand[2]);
     this.left.position.set(...hand); const A = new THREE.Vector3(hand[0] - 1.5, hand[1] - 0.5, hand[2] - 0.8), E = new THREE.Vector3(-9, -23, -15), dir = E.clone().sub(A);
     this.arm.position.copy(A).addScaledVector(dir, 0.5); this.arm.scale.x = dir.length(); this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
 

@@ -2,7 +2,7 @@ import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
 import { Voice } from './voice.js';
 const S = window.S;
-const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS } = S;
+const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, NADE } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('join').querySelector('button').disabled = true; }
@@ -50,7 +50,7 @@ function onMessage(m) {
   if (m.t !== 's') return;
   const now = performance.now(), o = now - m.time;
   offset = offset === null || Math.abs(o - offset) > 1000 ? o : Math.min(o, offset + 0.3); // follow the fastest packets
-  m.zm = new Map(m.z.map((z) => [z[0], z])); m.pm = new Map(m.p.map((p) => [p[0], p]));
+  m.zm = new Map(m.z.map((z) => [z[0], z])); m.pm = new Map(m.p.map((p) => [p[0], p])); m.nm = new Map(m.n.map((n) => [n[0], n]));
   snaps.push(m); if (snaps.length > 30) snaps.shift();
   cur = m; priv = m.me;
   if (m.b) {
@@ -83,10 +83,12 @@ function onEvent(e) {
       if (e[1][0] === 'b') { const b = builds.get(+e[1].slice(1)); snd.play(b && b.k === 'cannon' ? 'cannon' : 'turret', at); }
       else { const p = cur && cur.pm.get(+e[1].slice(1)); if (p && performance.now() - (heard.get(p[0]) ?? 0) > 35) { heard.set(p[0], performance.now()); snd.play(GUN_SOUND[p[6]], at); } }
     }
-  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); snd.play(e[3] < 40 ? 'wood' : 'boom', { x: e[1], y: e[2] }); }
+  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); snd.play(e[3] < 40 ? 'wood' : e[3] >= NADE.radius ? 'blast' : 'boom', { x: e[1], y: e[2] }); }
+  else if (k === 'bounce') snd.play('bounce', { x: e[1], y: e[2], h: e[3] });
+  else if (k === 'throw') { if (e[1] !== myId) { const p = cur.pm.get(e[1]); if (p) snd.play('toss', { x: p[2], y: p[3], h: 40 }); } }
   else if (k === 'die') { view.die(e[1], e[2], e[3], e[4]); const r = [1, 1.2, 0.7][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
-  else if (k === 'core') { view.shake = 0.3; snd.play('core', CORE); }
+  else if (k === 'core') { view.quake(CORE.x, CORE.y, 0.3); snd.play('core', CORE); }
   else if (k === 'hit') {
     view.puff(e[2], e[3], e[6]); const at = { x: e[2], y: e[3], h: e[6] }; snd.play(e[4] ? 'skull' : 'flesh', at); if (!e[5]) snd.play('zhurt', at);
     if (e[1] === myId) { mark = 1; $('mark').style.setProperty('--c', e[5] ? '#ff4a38' : e[4] ? '#ffd84a' : '#fff'); snd.tick(e[5] > 0, e[4] > 0); }
@@ -110,6 +112,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyR') send({ t: 'reload' });
   else if (e.code === 'KeyG') send({ t: 'ready' });
   else if (e.code === 'KeyH') send({ t: 'help' });
+  else if (e.code === 'KeyT') toss();
   else if (e.code === 'KeyV') voice.press(true);
   else if (e.code === 'KeyM') snd.mute();
   else if (e.code === 'Escape') { mode = null; hud(); }
@@ -147,6 +150,11 @@ addEventListener('wheel', (e) => { // next / previous gun I own
   for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (priv.guns[i]) { pickGun(i); return; } }
 }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
+let tossed = 0;
+function toss() {
+  const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || now - tossed < NADE.wait * 1000) return;
+  if (!priv.nades && p[8] < NADE.cost) return; tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v }); view.gun.toss(); snd.play('pin'); snd.play('toss', { delay: 0.12 });
+}
 function pickGun(i) { if (GUNS[i]) { mode = null; send({ t: 'gun', i }); hud(); } }
 // ground point under the crosshair, kept within building range
 function groundAim() {
@@ -184,6 +192,7 @@ GUNS.forEach((g, i) => addButton(i + 1, g.name, g.cost, () => pickGun(i), (p) =>
 { const d = document.createElement('div'); d.className = 'gap'; $('bars').append(d); }
 for (const k in BUILDS) addButton(BUILDS[k].key, BUILDS[k].name, BUILDS[k].cost, () => setMode(k), () => ({ on: mode === k }));
 addButton('X', 'Sell', 0, () => setMode('sell'), () => ({ on: mode === 'sell', note: '70% back' }));
+addButton('T', 'Grenade', NADE.cost, () => toss(), () => ({ owned: priv.nades > 0, note: priv.nades > 0 ? 'x' + priv.nades : '' }));
 addButton('H', 'Help!', 0, () => send({ t: 'help' }), () => ({ note: 'shout' }));
 const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 function hud() {
@@ -225,13 +234,14 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.2, (now - last) / 1000); last = now;
   if (me && cur) { acc += dt; while (acc >= DT) { acc -= DT; step(); } }
-  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', zombies: [], players: [], builds, ghost: null };
+  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', zombies: [], players: [], nades: [], builds, ghost: null };
   if (me && cur) {
     const f = acc / DT; scene.x = prev.x + (me.x - prev.x) * f; scene.y = prev.y + (me.y - prev.y) * f; scene.a = look.a; scene.v = look.v;
     // blend the two snapshots around render time
     const rt = viewTime(); let A = snaps[0], B = A; for (const s of snaps) { if (s.time <= rt) { A = s; B = s; } else { B = s; break; } }
     const q = B.time > A.time ? Math.max(0, Math.min(1, (rt - A.time) / (B.time - A.time))) : 0;
     for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4] }); }
+    for (const b of B.n) { const a = A.nm.get(b[0]) || b; scene.nades.push({ id: b[0], x: a[1] + (b[1] - a[1]) * q, y: a[2] + (b[2] - a[2]) * q, z: a[3] + (b[3] - a[3]) * q }); }
     for (const b of B.p) {
       if (b[0] === myId) continue; const a = A.pm.get(b[0]) || b, k = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 1 : q;
       scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, z: a[13] + (b[13] - a[13]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7], low: b[11], reloading: b[12] });
