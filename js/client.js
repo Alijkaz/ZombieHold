@@ -1,4 +1,5 @@
 import { View } from './view.js';
+import { Sound, GUN_SOUND } from './sound.js';
 const S = window.S;
 const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
@@ -15,6 +16,7 @@ let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0,
 const locked = () => document.pointerLockElement === cv || !!window.ZH.free;
 const solid = (x, y) => { if (S.mapSolid(x, y)) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
 const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : 0; } };
+const snd = new Sound(), helps = new Map(); // helps = who shouted when, for the radar
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 // ---------- network ----------
@@ -34,7 +36,7 @@ $('join').onsubmit = (e) => {
     $('menu').hidden = false; $('hud').hidden = true;
     $('err').textContent = ev.code === 4000 ? 'That room is full.' : 'Connection lost. Press Join to get back in.';
   };
-  audio(); lock();
+  snd.start(); lock();
 };
 function onMessage(m) {
   if (m.t === 'hi') {
@@ -48,7 +50,19 @@ function onMessage(m) {
   m.zm = new Map(m.z.map((z) => [z[0], z])); m.pm = new Map(m.p.map((p) => [p[0], p]));
   snaps.push(m); if (snaps.length > 30) snaps.shift();
   cur = m; priv = m.me;
-  if (m.b) builds = new Map(m.b.map(([i, k, hp, o]) => [i, { k, hp, o }]));
+  if (m.b) {
+    const old = builds; builds = new Map(m.b.map(([i, k, hp, o]) => [i, { k, hp, o }]));
+    if (snaps.length > 1) { // hear things being built, sold and chewed on
+      const at = (i) => ({ x: ((i % W) + 0.5) * T, y: (Math.floor(i / W) + 0.5) * T, h: 15 });
+      for (const [i, b] of builds) { const o = old.get(i); if (!o) snd.play(b.k === 'wall' ? 'hammer' : 'metal', at(i)); else if (b.hp < o.hp) snd.play(b.k === 'wall' ? 'wood' : 'metal', { ...at(i), key: i }); }
+      for (const [i, b] of old) if (!builds.has(i) && b.hp > BUILDS[b.k].hp * 0.4) snd.play('metal', { ...at(i), r: 0.8 });
+    }
+  }
+  if (snaps.length > 1) {
+    const was = snaps[snaps.length - 2]; if (was.ph !== m.ph) { if (m.ph === 'wave') snd.play('siren'); else if (m.ph === 'prep' && was.ph === 'wave') snd.play('cash'); else if (m.ph === 'over') snd.play('boom'); }
+    for (const p of m.p) { const q = was.pm.get(p[0]); if (q && p[7] && !q[7]) snd.play('down', p[0] === myId ? {} : { x: p[2], y: p[3], key: p[0] }); }
+    if (was.me.guns.some((g, i) => !g && m.me.guns[i])) snd.play('cash');
+  }
   // take the server's position, then replay what it hasn't seen yet
   pending = pending.filter((i) => i.s > m.me.s);
   const p = { x: m.me.x, y: m.me.y, z: m.me.z, vx: m.me.vx, vy: m.me.vy, vz: m.me.vz }; for (const i of pending) S.movePlayer(p, i.k, i.a, world);
@@ -61,58 +75,25 @@ function onEvent(e) {
   if (k === 'msg') { feed.push({ m: e[1], at: performance.now() }); if (feed.length > 6) feed.shift(); }
   else if (k === 'shot') {
     const own = e[1] === 'p' + myId; view.shot(e[1], e[2], e[3], e[4], e[5], e[6], own);
-    if (!own) noise(0.07, 1800, 0.12, e[2], e[3]); // my own shots already sounded when I pulled the trigger
-  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); noise(0.35, 350, 0.6, e[1], e[2]); }
-  else if (k === 'die') { view.die(e[1], e[2], e[3], e[4]); }
-  else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); shout(e[1], p[2], p[3]); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
-  else if (k === 'core') { view.shake = 0.3; noise(0.15, 200, 0.4, CORE.x, CORE.y); }
+    if (!own) { // my own shots already sounded when I pulled the trigger
+      const at = { x: e[2], y: e[3], h: 40, key: e[1] }; // one bang per shooter, not one per shotgun pellet
+      if (e[1][0] === 'b') { const b = builds.get(+e[1].slice(1)); snd.play(b && b.k === 'cannon' ? 'cannon' : 'turret', at); }
+      else { const p = cur && cur.pm.get(+e[1].slice(1)); if (p && performance.now() - (heard.get(p[0]) ?? 0) > 35) { heard.set(p[0], performance.now()); snd.play(GUN_SOUND[p[6]], at); } }
+    }
+  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); snd.play(e[3] < 40 ? 'wood' : 'boom', { x: e[1], y: e[2] }); }
+  else if (k === 'die') { view.die(e[1], e[2], e[3], e[4]); const r = [1, 1.2, 0.7][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
+  else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
+  else if (k === 'core') { view.shake = 0.3; snd.play('core', CORE); }
   else if (k === 'hit') {
-    view.puff(e[2], e[3], e[6]);
-    if (e[1] === myId) { mark = 1; $('mark').style.setProperty('--c', e[5] ? '#ff4a38' : e[4] ? '#ffd84a' : '#fff'); beep(e[4] ? 1500 : 950, 0.05, 0.05); }
-  } else if (k === 'bite' && e[1] === myId) { bite = 1; biteAt = [e[2], e[3]]; noise(0.2, 500, 0.4); }
+    view.puff(e[2], e[3], e[6]); const at = { x: e[2], y: e[3], h: e[6] }; snd.play(e[4] ? 'skull' : 'flesh', at); if (!e[5]) snd.play('zhurt', at);
+    if (e[1] === myId) { mark = 1; $('mark').style.setProperty('--c', e[5] ? '#ff4a38' : e[4] ? '#ffd84a' : '#fff'); snd.tick(e[5] > 0, e[4] > 0); }
+  } else if (k === 'bite') { snd.play('chomp', { x: e[2], y: e[3], h: 38 }); if (e[1] === myId) { bite = 1; biteAt = [e[2], e[3]]; snd.play('hurt'); } }
 }
 
-// ---------- sound (just filtered noise for now) ----------
-let ac = null, nbuf = null, muted = false, lastNoise = 0;
-function audio() {
-  if (ac) return; try { ac = new AudioContext(); } catch (e) { return; }
-  nbuf = ac.createBuffer(1, ac.sampleRate / 2, ac.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-}
-// volume and left/right position of a sound at (x, y); no position = in my head
-function place(v, x, y) {
-  const p = ac.createStereoPanner(), g = ac.createGain(); let d = 0;
-  if (x !== undefined && me) { d = Math.hypot(x - me.x, y - me.y); p.pan.value = 0.85 * Math.sin(Math.atan2(y - me.y, x - me.x) - look.a) * Math.min(1, d / 60); }
-  v *= Math.max(0, 1 - d / 1100) ** 1.5; g.connect(p).connect(ac.destination); return { g, v };
-}
-const CLICKS = { out: [0.05, 2600, 0.25], in: [0.07, 1500, 0.4], rack: [0.09, 3200, 0.3], shell: [0.05, 2000, 0.3] };
-if (view) view.gun.sound = (k) => { noise(...CLICKS[k]); if (k === 'rack') setTimeout(() => noise(0.06, 2200, 0.3), 90); };
-// "HELP!": a buzzing voice pushed through moving vowel filters, so it comes from where the player is. Each player has their own pitch.
-const helps = new Map();
-function shout(id, x, y) {
-  if (!ac || muted) return; const { g, v } = place(1.6, ...(id === myId ? [] : [x, y])), vol = Math.max(v, 0.25), t = ac.currentTime + 0.02, base = 190 + (id % 5) * 28; // always at least faintly audible
-  noise(0.09, 3500, 0.12 * vol, x, y); // H
-  const o = ac.createOscillator(), env = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(base, t); o.frequency.linearRampToValueAtTime(base * 1.75, t + 0.16); o.frequency.linearRampToValueAtTime(base * 1.1, t + 0.55);
-  env.gain.setValueAtTime(0.0001, t); env.gain.linearRampToValueAtTime(vol, t + 0.07); env.gain.setValueAtTime(vol, t + 0.32); env.gain.linearRampToValueAtTime(vol * 0.5, t + 0.46); env.gain.linearRampToValueAtTime(0.0001, t + 0.52);
-  for (const [e1, l1, q, a] of [[620, 380, 7, 1], [1950, 900, 10, 0.7], [2700, 2500, 10, 0.35]]) { const f = ac.createBiquadFilter(), k = ac.createGain(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(e1, t); f.frequency.setValueAtTime(e1, t + 0.24); f.frequency.linearRampToValueAtTime(l1, t + 0.38); k.gain.value = a; o.connect(f).connect(k).connect(env); } // E, then L
-  env.connect(g); o.start(t); o.stop(t + 0.55); setTimeout(() => noise(0.05, 1400, 0.25 * vol, x, y), 600); // P
-}
-function beep(f, len, v) { if (!ac || muted) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + len); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + len); }
-let nextGroan = 0;
-function groan(zs) { // a nearby zombie every so often, so you can hear what's behind you
-  const now = performance.now(); if (!ac || muted || now < nextGroan) return; nextGroan = now + 350 + Math.random() * 700;
-  const near = zs.filter((z) => Math.hypot(z.x - me.x, z.y - me.y) < 420); if (!near.length) return;
-  const z = near[(Math.random() * near.length) | 0], { g, v } = place(0.16, z.x, z.y); if (v < 0.005) return;
-  const o = ac.createOscillator(), f = ac.createBiquadFilter(), t = ac.currentTime, L = 0.5 + Math.random() * 0.5, b = [75, 105, 48][z.type] * (0.85 + Math.random() * 0.3);
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(b, t); o.frequency.linearRampToValueAtTime(b * 1.25, t + L * 0.4); o.frequency.linearRampToValueAtTime(b * 0.7, t + L); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 1.5;
-  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + L * 0.3); g.gain.linearRampToValueAtTime(0.0001, t + L); o.connect(f).connect(g); o.start(); o.stop(t + L);
-}
-function noise(len, freq, v, x, y) {
-  if (!ac || muted || performance.now() - lastNoise < 12) return; lastNoise = performance.now();
-  const at = place(v, x, y), g = at.g; v = at.v; if (v < 0.004) return;
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter();
-  s.buffer = nbuf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.setValueAtTime(v, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + len);
-  s.connect(f).connect(g); s.start(0, Math.random() * 0.1, len);
-}
+// ---------- sound ----------
+if (view) view.gun.sound = (k) => { // the gun animation tells us when parts move
+  const g = view.gun.gun; if (k === 'shell') snd.play('shell'); else if (g === 2) snd.play('pump'); else snd.play(`${GUN_SOUND[g]}_${k}`);
+};
 
 // ---------- input ----------
 const MODES = { KeyQ: 'wall', KeyE: 'gun', KeyF: 'cannon', KeyX: 'sell' };
@@ -126,7 +107,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyR') send({ t: 'reload' });
   else if (e.code === 'KeyG') send({ t: 'ready' });
   else if (e.code === 'KeyH') send({ t: 'help' });
-  else if (e.code === 'KeyM') muted = !muted;
+  else if (e.code === 'KeyM') snd.mute();
   else if (e.code === 'Escape') { mode = null; hud(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -135,7 +116,8 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.do
 addEventListener('beforeunload', (e) => { if (ws && me) { e.preventDefault(); e.returnValue = ''; } });
 
 // mouse look
-sens = +store.get('zh-sens') || 1; $('sens').value = sens; $('sens').oninput = (e) => { sens = +e.target.value; store.set('zh-sens', sens); };
+sens = +store.get('zh-sens') || 1; $('sens').value = sens; snd.volume = +(store.get('zh-vol') ?? 0.8); $('vol').value = snd.volume; $('vol').oninput = (e) => { snd.setVolume(+e.target.value); store.set('zh-vol', e.target.value); };
+$('sens').oninput = (e) => { sens = +e.target.value; store.set('zh-sens', sens); };
 function lock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 $('resume').onclick = lock; cv.onclick = () => { if (me && !locked()) lock(); };
 $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+W (needs https or localhost)
@@ -180,12 +162,13 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   // kick and bang right away instead of waiting for the server
   gunCd = Math.max(gunCd - DT, fire ? -DT : 0);
   if (fire && alive && gunCd <= 0 && ammoShown > 0 && !priv.rl && cur.ph !== 'over') {
-    const g = GUNS[mine[6]]; gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); noise([0.1, 0.07, 0.25, 0.12, 0.06][mine[6]], [1700, 2200, 900, 1400, 1900][mine[6]], 0.3); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
+    const g = GUNS[mine[6]]; gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); snd.play(GUN_SOUND[mine[6]]); if (mine[6] === 2) snd.play('hull', { delay: 0.75 }); else snd.play('casing', { delay: 0.45 + Math.random() * 0.15 }); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
   }
   mouse.clicked = false; prev = { ...me }; stance = k;
-  if (alive) { const fall = me.vz; S.movePlayer(me, k, look.a, world); if (fall < -120 && me.vz === 0) { land = 1; noise(0.08, 300, 0.25); } pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
+  if (alive) { const fall = me.vz; S.movePlayer(me, k, look.a, world); if (fall < -120 && me.vz === 0) { land = 1; snd.play('land'); } else if (fall === 0 && me.vz > 100) snd.foot(me.x, me.y, 1.2, false); pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
   send(i);
 }
+const heard = new Map(); // last shot heard per teammate
 let stance = 0, land = 0, stand = PLAYER.eye, feet = 0; // land = landing dip, stand = eye height above the feet, feet = smoothed foot height
 
 // ---------- HUD ----------
@@ -259,12 +242,12 @@ function frame(now) {
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7];
     }
-    groan(scene.zombies); drawRadar(scene);
+    scene.core = CORE; snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); drawRadar(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
     $('bite').style.opacity = bite; if (bite > 0) $('bite').style.transform = `rotate(${Math.atan2(biteAt[1] - me.y, biteAt[0] - me.x) - look.a}rad)`;
   }
   view.draw(scene);
 }
-window.ZH = { view, look, free: false, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; } }; // for poking around in the console; free = play without mouse lock (tests)
+window.ZH = { view, snd, look, free: false, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; } }; // for poking around in the console; free = play without mouse lock (tests)
 if (view) requestAnimationFrame(frame);

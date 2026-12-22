@@ -9,16 +9,16 @@ const { Room } = require('./sim.js');
 
 const PORT = +process.env.PORT || 8095;
 const MAX_PLAYERS = 8, MAX_ROOMS = 30;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
-const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/models.js', 'lib/three.min.js']; // only these are served
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
+const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/models.js', 'js/sound.js', 'lib/three.min.js']; // only these are served
 
 const server = http.createServer((req, res) => {
   const rel = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';
-  if (!FILES.includes(rel)) { res.writeHead(404).end('not found'); return; }
+  if (!FILES.includes(rel) && !/^sounds\/\w+\.mp3$/.test(rel)) { res.writeHead(404).end('not found'); return; }
   fs.readFile(path.join(__dirname, rel), (err, data) => {
     if (err) { res.writeHead(404).end('not found'); return; }
-    const head = { 'Content-Type': TYPES[path.extname(rel)], 'Cache-Control': rel.startsWith('lib/') ? 'max-age=86400' : 'no-cache', Vary: 'Accept-Encoding' };
-    if (!/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, head).end(data); return; }
+    const head = { 'Content-Type': TYPES[path.extname(rel)], 'Cache-Control': /^(lib|sounds)\//.test(rel) ? 'max-age=86400' : 'no-cache', Vary: 'Accept-Encoding' };
+    if (rel.endsWith('.mp3') || !/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.writeHead(200, head).end(data); return; }
     zlib.gzip(data, (e, gz) => { if (e) res.writeHead(500).end(); else res.writeHead(200, { ...head, 'Content-Encoding': 'gzip' }).end(gz); });
   });
 });

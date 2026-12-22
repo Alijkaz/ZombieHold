@@ -1,0 +1,97 @@
+// All game audio. Recordings live in sounds/ (see sounds/CREDITS.md). Each sound below picks a random take and a slightly
+// random pitch, so repeats don't sound like a machine. Sounds with a position are placed in 3D around your head.
+// v = volume, r = pitch, vary = random pitch range, echo = how much goes to the outdoor echo, gap = minimum ms between two plays,
+// far = how well it carries (1 = normal, higher = heard from further away)
+const T = {
+  pistol: { f: ['pistol'], v: 0.75, echo: 0.35, far: 2.5 }, smg: { f: ['smg'], v: 0.6, echo: 0.4, far: 2.5, vary: 0.05 }, shotgun: { f: ['shotgun'], v: 0.95, echo: 0.5, far: 3 },
+  rifle: { f: ['rifle'], v: 0.75, echo: 0.35, far: 3 }, minigun: { f: ['minigun'], v: 0.6, echo: 0.25, far: 3, vary: 0.05 }, turret: { f: ['smg'], v: 0.4, r: 0.82, echo: 0.3, far: 1.6, gap: 40 }, cannon: { f: ['cannon'], v: 0.8, echo: 0.5, far: 3 },
+  boom: { f: ['boom'], v: 0.9, echo: 0.4, far: 3, gap: 60 },
+  pistol_out: { f: ['pistol_out'], v: 0.4 }, pistol_in: { f: ['pistol_in'], v: 0.5 }, pistol_rack: { f: ['pistol_rack'], v: 0.55 }, smg_out: { f: ['smg_out'], v: 1 }, smg_in: { f: ['smg_in'], v: 0.55 }, smg_rack: { f: ['smg_rack'], v: 0.55 },
+  rifle_out: { f: ['rifle_out'], v: 0.5 }, rifle_in: { f: ['rifle_in'], v: 0.55 }, rifle_rack: { f: ['rifle_rack'], v: 0.5 }, minigun_out: { f: ['smg_out', 'metal'], v: 0.5, r: 0.75 }, minigun_in: { f: ['rifle_in'], v: 0.65, r: 0.7 },
+  shell: { f: ['shell'], v: 1.1, vary: 0.08 }, pump: { f: ['pump'], v: 0.85 }, casing: { f: ['casing1', 'casing2', 'casing3'], v: 0.5, vary: 0.1, gap: 90, minor: true }, hull: { f: ['hull'], v: 0.45, minor: true },
+  groan: { f: ['groan1', 'groan2', 'groan3', 'groan4', 'groan5', 'groan6'], v: 0.55, vary: 0.12, echo: 0.12 }, growl: { f: ['growl', 'groan5'], v: 0.75, vary: 0.1, echo: 0.1, gap: 900 },
+  zhurt: { f: ['zhurt1', 'zhurt2'], v: 0.45, vary: 0.12, gap: 160 }, zdie: { f: ['zdie1', 'zdie2', 'zhurt1'], v: 0.6, vary: 0.12, gap: 70, echo: 0.1 }, chomp: { f: ['chomp'], v: 0.7, vary: 0.08, gap: 80 },
+  flesh: { f: ['flesh1', 'flesh2'], v: 0.5, vary: 0.12, gap: 35, far: 1.5 }, skull: { f: ['skull'], v: 1.6, vary: 0.08, gap: 50, far: 1.6 }, fall: { f: ['fall1', 'fall2'], v: 0.4, vary: 0.1, gap: 90 },
+  help: { f: ['help'], v: 1, echo: 0.35, far: 6, vary: 0.02 }, hurt: { f: ['hurt1', 'hurt2', 'hurt3'], v: 0.55, vary: 0.05, gap: 300 }, down: { f: ['down'], v: 0.75, far: 2 },
+  road: { f: ['road1', 'road2', 'road3', 'road4', 'road5', 'road6'], v: 0.55, vary: 0.08 }, grass: { f: ['grass1', 'grass2', 'grass3', 'grass4'], v: 0.42, vary: 0.08 }, land: { f: ['land'], v: 0.45, vary: 0.06 },
+  hammer: { f: ['hammer'], v: 0.6 }, metal: { f: ['metal'], v: 0.55, vary: 0.05 }, wood: { f: ['wood1', 'wood2'], v: 0.55, vary: 0.12, gap: 90 }, core: { f: ['metal'], v: 0.6, r: 0.6, vary: 0.08, gap: 110, echo: 0.2, far: 3 },
+  cash: { f: ['cash'], v: 0.4, vary: 0 }, siren: { f: ['siren'], v: 0.3, vary: 0, echo: 0.3 },
+};
+const LOOPS = { hum: 4.2, night: 9.1 }; // loop length in seconds; the files hold it twice
+
+export class Sound {
+  constructor() { this.ac = null; this.buf = {}; this.last = {}; this.live = 0; this.muted = false; this.volume = 0.8; this.step = 0; this.beat = 0; this.nextGroan = 0; }
+
+  start() { // needs a click first (browsers block sound otherwise)
+    if (this.ac) { this.ac.resume(); return; } try { this.ac = new AudioContext({ latencyHint: 'interactive' }); } catch (e) { return; }
+    const c = this.ac; this.out = c.createGain(); this.squash = c.createDynamicsCompressor(); this.squash.threshold.value = -16; this.squash.ratio.value = 5; this.squash.attack.value = 0.002; this.squash.release.value = 0.18;
+    // the compressor adds its own make-up gain, so trim it, then round off whatever still sticks out: never distorts, however big the fight
+    const trim = c.createGain(), soft = c.createWaveShaper(), curve = new Float32Array(2049); trim.gain.value = 0.55; for (let i = 0; i < 2049; i++) curve[i] = 0.95 * Math.tanh((i / 1024 - 1) * 1.25); soft.curve = curve;
+    this.squash.connect(trim).connect(soft).connect(this.out).connect(c.destination); this.level();
+    // outdoor echo: a noise tail that gets darker as it fades, plus two slaps off the walls
+    const n = c.sampleRate * 1.8, ir = c.createBuffer(2, n, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += (Math.random() * 2 - 1 - lp) * (0.55 * (1 - t) ** 2 + 0.03); d[i] = lp * (1 - t) ** 3 * 0.5; } for (const [t, a] of [[0.11 + ch * 0.02, 0.5], [0.23 - ch * 0.03, 0.3]]) for (let i = 0; i < 300; i++) d[Math.floor(t * c.sampleRate) + i] += (Math.random() * 2 - 1) * a * (1 - i / 300); }
+    this.echo = c.createConvolver(); this.echo.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.8; this.echo.connect(wet).connect(this.squash);
+    this.ready = Promise.all([...new Set([...Object.values(T).flatMap((t) => t.f), ...Object.keys(LOOPS)])].map((f) => this.load(f))).then(() => this.ambience());
+  }
+  async load(f) {
+    try {
+      const b = await this.ac.decodeAudioData(await (await fetch(`sounds/${f}.mp3`)).arrayBuffer()), d = b.getChannelData(0); let i = 0;
+      if (!LOOPS[f]) while (i < d.length && Math.abs(d[i]) < 0.012) i++; // skip the silence some decoders leave at the start, so shots stay tight
+      this.buf[f] = { b, at: Math.max(0, i / b.sampleRate - 0.002) };
+    } catch (e) { console.warn('sound failed to load:', f, e); }
+  }
+  level() { if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ac.currentTime, 0.02); }
+  mute() { this.muted = !this.muted; this.level(); }
+  setVolume(v) { this.volume = v; this.level(); }
+
+  ambience() {
+    const c = this.ac, loop = (f, node) => { const o = this.buf[f]; if (!o) return; const s = c.createBufferSource(); s.buffer = o.b; s.loop = true; s.loopStart = 0.2; s.loopEnd = 0.2 + LOOPS[f]; s.connect(node); s.start(0, 0.2); };
+    this.nightG = c.createGain(); this.nightG.gain.value = 0.05; this.nightG.connect(this.squash); loop('night', this.nightG);
+    this.humG = c.createGain(); this.humG.gain.value = 0.08; this.humP = this.panner(1.2); this.humG.connect(this.humP).connect(this.squash); loop('hum', this.humG);
+  }
+  panner(far) { const p = this.ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 70; p.rolloffFactor = 1.4 / far; return p; }
+
+  // o: x, y, h (position; leave out for "in my hands"), v, r, delay, key (separate gap counter)
+  play(name, o = {}) {
+    const t = T[name], c = this.ac; if (!c || !t || this.muted || c.state !== 'running') return;
+    const now = performance.now(), key = name + (o.key ?? ''); if (now - (this.last[key] ?? -1e9) < (t.gap || 0) || this.live > (o.x === undefined && !t.minor ? 110 : 48)) return; // in a crowd, drop distant detail but never my own gun
+    const pos = o.x !== undefined, d = pos ? Math.hypot(o.x - this.x, o.y - this.y) : 0; if (d > 700 * Math.max(1, t.far || 1)) return; this.last[key] = now;
+    const pick = this.buf[t.f[(Math.random() * t.f.length) | 0]]; if (!pick) return;
+    const s = c.createBufferSource(), g = c.createGain(), at = c.currentTime + (o.delay || 0), vary = t.vary ?? 0.035; s.buffer = pick.b; s.playbackRate.value = (t.r || 1) * (o.r || 1) * (1 + (Math.random() * 2 - 1) * vary); g.gain.value = t.v * (o.v ?? 1);
+    let tail = g; s.connect(g);
+    if (pos) {
+      const f = c.createBiquadFilter(), p = this.panner(t.far || 1); f.type = 'lowpass'; f.frequency.value = Math.max(700, 18000 * Math.exp(-d / (420 * Math.max(1, (t.far || 1) * 0.6)))); // far away = muffled
+      p.positionX.value = o.x; p.positionY.value = o.h ?? 30; p.positionZ.value = o.y; g.connect(f).connect(p); tail = p;
+    }
+    tail.connect(this.squash); if (t.echo) { const e = c.createGain(); e.gain.value = t.echo; tail.connect(e).connect(this.echo); }
+    this.live++; s.onended = () => { this.live--; }; s.start(at, pick.at);
+  }
+  thump(t, v) { const c = this.ac, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.12); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.17); o.connect(g).connect(this.squash); o.start(t); o.stop(t + 0.18); }
+  tick(kill, head) { // hit marker
+    const c = this.ac; if (!c || this.muted) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(head ? 1900 : kill ? 1100 : 1400, t); if (kill) o.frequency.exponentialRampToValueAtTime(head ? 2600 : 700, t + 0.08);
+    g.gain.setValueAtTime(kill || head ? 0.12 : 0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.connect(g).connect(this.squash); o.start(t); o.stop(t + 0.1);
+  }
+
+  // every frame. s = scene from client.js, me = { speed, air, hp, dead }
+  frame(s, me) {
+    const c = this.ac; this.x = s.x; this.y = s.y; if (!c || c.state !== 'running') return;
+    const L = c.listener, set = (k, v) => { if (L[k]) L[k].value = v; }, fx = Math.cos(s.a), fy = Math.sin(s.a);
+    if (L.positionX) { set('positionX', s.x); set('positionY', s.eye); set('positionZ', s.y); set('forwardX', fx); set('forwardY', 0); set('forwardZ', fy); set('upX', 0); set('upY', 1); set('upZ', 0); } else { L.setPosition(s.x, s.eye, s.y); L.setOrientation(fx, 0, fy, 0, 1, 0); }
+    if (this.humP) { this.humP.positionX.value = s.core.x; this.humP.positionY.value = 40; this.humP.positionZ.value = s.core.y; this.nightG.gain.setTargetAtTime(s.wave ? 0.09 : 0.05, c.currentTime, 1.5); }
+    if (!me.dead && !me.air) { this.step += me.speed * s.dt; if (this.step > (me.speed > 230 ? 92 : 62)) { this.step = 0; this.foot(s.x, s.y, s.low ? 0.3 : me.speed > 230 ? 1.25 : 0.9, false); } }
+    for (const p of s.players) { // teammates
+      if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !(p.z > 1)) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true); } this.mates.set(p.id, o);
+    }
+    const now = performance.now();
+    if (now > this.nextGroan && s.zombies.length) { // the closer they are, the more you hear them
+      const near = s.zombies.filter((z) => Math.hypot(z.x - s.x, z.y - s.y) < 620); this.nextGroan = now + (260 + Math.random() * 900) / (1 + near.length / 25);
+      if (near.length) { const z = near[(Math.random() * near.length) | 0], close = Math.hypot(z.x - s.x, z.y - s.y) < 170; this.play(close && Math.random() < 0.5 ? 'growl' : 'groan', { x: z.x, y: z.y, h: 40, r: [1, 1.22, 0.68][z.type], v: z.type === 2 ? 1.4 : 1 }); }
+    }
+    if (me.hp < 35 && !me.dead && !this.muted && now > this.beat) { this.beat = now + 620 + me.hp * 12; this.thump(c.currentTime, 0.7); this.thump(c.currentTime + 0.17, 0.45); } // heartbeat when nearly dead
+  }
+  foot(x, y, v, pos) { // tarmac on the roads and around the generator, grass elsewhere
+    const tx = x / 40, ty = y / 40, road = (tx > 28 && tx < 32) || (ty > 18 && ty < 22) || (tx > 23 && tx < 37 && ty > 16 && ty < 24); this.play(road ? 'road' : 'grass', pos ? { x, y, h: 2, v } : { v });
+  }
+}
+export const GUN_SOUND = ['pistol', 'smg', 'shotgun', 'rifle', 'minigun'];
