@@ -37,7 +37,7 @@
     [27, 7, 6, 1], [27, 32, 6, 1], [9, 18, 1, 4], [50, 18, 1, 4],
   ];
   const TREES = [[5, 5], [7, 12], [24, 4], [36, 5], [53, 6], [55, 13], [4, 30], [8, 35], [23, 36], [37, 35], [52, 34], [55, 27], [16, 16], [43, 16], [16, 23], [44, 23], [25, 11], [34, 11], [25, 28], [34, 29]];
-  const GATES = [ // entrances; opened one by one as the waves go up
+  const GATES = [ // zombies come from all of these, every wave
     { name: 'NORTH', x: 28, y: 0, w: 4, h: 1 }, { name: 'SOUTH', x: 28, y: H - 1, w: 4, h: 1 },
     { name: 'WEST', x: 0, y: 18, w: 1, h: 4 }, { name: 'EAST', x: W - 1, y: 18, w: 1, h: 4 },
   ];

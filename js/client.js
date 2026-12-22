@@ -1,6 +1,6 @@
 import { View } from './view.js';
 const S = window.S;
-const { T, W, DT, PLAYER, CORE, GUNS, BUILDS, GATES } = S;
+const { T, W, DT, PLAYER, CORE, GUNS, BUILDS } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('join').querySelector('button').disabled = true; }
@@ -127,7 +127,7 @@ function hud() {
   if (!cur || !priv) return; const p = cur.pm.get(myId); if (!p) return;
   const prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length;
   text($('wave'), cur.ph === 'over' ? 'Generator destroyed' : `Wave ${cur.w}`);
-  text($('sub'), prep ? `Starts in ${cur.tm}s from ${cur.g.map((g) => GATES[g].name).join(', ')} · ready ${ready}/${cur.p.length}` : cur.ph === 'wave' ? `${cur.left} zombies left` : `New game in ${cur.tm}s`);
+  text($('sub'), prep ? `Starts in ${cur.tm}s · ready ${ready}/${cur.p.length}` : cur.ph === 'wave' ? `${cur.left} zombies left` : `New game in ${cur.tm}s`);
   $('core').style.width = (cur.core / CORE.hp) * 100 + '%';
   text($('cash'), '$' + p[8]); text($('ammo'), priv.rl ? 'Reloading...' : `${GUNS[p[6]].name}  ${priv.ammo} / ${GUNS[p[6]].mag}`);
   $('hp').firstChild.style.width = p[5] + '%';
@@ -142,7 +142,6 @@ function hud() {
 
 // ---------- frame ----------
 const mixAngle = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * q;
-const arrows = GATES.map(() => $('arrows').appendChild(document.createElement('i')));
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.2, (now - last) / 1000); last = now;
@@ -166,13 +165,6 @@ function frame(now) {
     }
   }
   view.draw(scene);
-  GATES.forEach((g, i) => { // screen-edge arrows to the gates zombies use this wave
-    const el = arrows[i], on = !!cur && cur.ph !== 'over' && cur.g.includes(i), dx = (g.x + g.w / 2) * T - scene.x, dy = (g.y + g.h / 2) * T - scene.y;
-    const w = innerWidth / 2 - 40, h = innerHeight / 2 - 120, k = Math.min(w / (Math.abs(dx) || 1), h / (Math.abs(dy) || 1));
-    el.hidden = !on || k > view.pxPerUnit; if (el.hidden) return;
-    el.style.opacity = 0.65 + 0.35 * Math.sin(now / 250);
-    el.style.transform = `translate(${innerWidth / 2 + dx * k}px,${innerHeight / 2 + dy * k}px) rotate(${Math.atan2(dy, dx)}rad)`;
-  });
 }
 if (view) requestAnimationFrame(frame);
 window.ZH = { view, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get pending() { return pending; } }; // for poking around in the console

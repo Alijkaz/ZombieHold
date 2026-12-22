@@ -100,7 +100,6 @@ class Room {
   }
 
   // ---- waves ----
-  openGates() { const w = this.wave; return w < 3 ? [(w - 1) % 4] : w < 6 ? [w % 4, (w + 1) % 4] : w < 10 ? [0, 1, 2, 3].filter((g) => g !== w % 4) : [0, 1, 2, 3]; }
   startWave() {
     const w = this.wave, n = Math.round(DIFFICULTY * (6 + 4 * w) * (1 + 0.6 * (this.players.size - 1)));
     this.phase = 'wave'; this.spawnCd = 0; this.queue = [];
@@ -109,7 +108,7 @@ class Room {
     this.say(`Wave ${w}`);
   }
   spawnZombie(type) {
-    const d = ZOMBIES[type], open = this.openGates(), g = GATES[open[(Math.random() * open.length) | 0]];
+    const d = ZOMBIES[type], g = GATES[(Math.random() * GATES.length) | 0];
     const z = { id: this.nextId++, type, r: d.r, x: (g.x + 0.5 + Math.random() * (g.w - 1)) * T, y: (g.y + 0.5 + Math.random() * (g.h - 1)) * T, cd: 0.5, speed: d.speed * (0.85 + Math.random() * 0.3) };
     z.hp = z.max = d.hp * 1.12 ** (this.wave - 1); this.zombies.push(z);
   }
@@ -244,7 +243,7 @@ class Room {
   // Shared part is stringified once; each player gets a small private part on top.
   snapshot() {
     const s = {
-      t: 's', time: Math.round(this.time), ph: this.phase, w: this.wave, tm: Math.ceil(this.timer), core: Math.ceil(this.core), left: this.queue.length + this.zombies.length, g: this.openGates(),
+      t: 's', time: Math.round(this.time), ph: this.phase, w: this.wave, tm: Math.ceil(this.timer), core: Math.ceil(this.core), left: this.queue.length + this.zombies.length,
       z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100)]),
       p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0]),
       e: this.events,

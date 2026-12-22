@@ -78,7 +78,7 @@ export class View {
   constructor(canvas) {
     const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    this.ratio = Math.min(1.5, devicePixelRatio || 1); this.slow = 0; this.zoom = 1; this.shake = 0; this.night = 0; this.pxPerUnit = 1;
+    this.ratio = Math.min(1.5, devicePixelRatio || 1); this.slow = 0; this.zoom = 1; this.shake = 0; this.night = 0;
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#1a2226'); this.scene.fog = new THREE.Fog('#1a2226', 1100, 2300);
     this.cam = new THREE.PerspectiveCamera(40, 1, 50, 4000); this.cam.rotation.set(-1.02, 0, 0); this.cam.updateMatrixWorld(); // fixed angle, so billboards can share one rotation
     this.sky = new THREE.HemisphereLight('#c4d8e6', '#4a4a35', 1.6); this.sun = new THREE.DirectionalLight('#ffe2b0', 2.6);
@@ -185,7 +185,7 @@ export class View {
     if (!document.hidden && dt < 0.19) this.slow = Math.max(0, this.slow + (dt > 0.028 ? dt : -dt)); if (this.slow > 2.5) { this.slow = 0; if (this.ratio > 0.8) this.ratio = Math.max(0.75, this.ratio * 0.75); else this.sun.castShadow = false; }
 
     // see at least ~1250 x 800 map px, so nobody gets an advantage from a small window
-    const tan = Math.tan((this.cam.fov * Math.PI) / 360), dist = this.zoom * Math.max(700 / (2 * tan), 1250 / (2 * tan * this.cam.aspect)); this.pxPerUnit = h / (2 * tan * dist);
+    const tan = Math.tan((this.cam.fov * Math.PI) / 360), dist = this.zoom * Math.max(700 / (2 * tan), 1250 / (2 * tan * this.cam.aspect));
     this.shake = Math.max(0, this.shake - dt); const k = this.shake * 26, jx = (Math.random() - 0.5) * k, jy = (Math.random() - 0.5) * k;
     this.cam.position.set(s.x + jx, dist * Math.sin(1.02), s.y + dist * Math.cos(1.02) + jy); this.cam.updateMatrixWorld();
     this.scene.fog.near = dist * 1.25; this.scene.fog.far = dist * 2.6;
