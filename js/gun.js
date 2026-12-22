@@ -51,7 +51,7 @@ export class GunView {
     this.arm = mesh([box(1, 4.6, 4.6, 0, 0, 0, SLEEVE)], this.root); // stretched from the left hand to the elbow every frame
     this.fireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 0), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.root.add(this.fireMesh);
     const shell = new THREE.BoxGeometry(1.6, 0.7, 0.7), sm = new THREE.MeshLambertMaterial({ color: BRASS }); this.shells = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(shell, sm); m.visible = false; this.scene.add(m); return { m, life: 0, v: new THREE.Vector3() }; }); this.shellAt = 0;
-    this.gun = 0; this.draw = 0; this.kick = 0; this.lit = 0; this.since = 9; this.ads = this.run = this.busy = this.bob = this.swing = this.sway = this.spinV = 0; this.re = null; this.sound = () => {};
+    this.gun = 0; this.draw = 0; this.kick = 0; this.lit = 0; this.since = 9; this.ads = this.run = this.busy = this.bob = this.swing = this.sway = this.spinV = this.float = 0; this.re = null; this.sound = () => {};
   }
   muzzle() { const k = this.ads; return new THREE.Vector3(mix(7.5, 0, k), mix(-7, -GUNS[this.gun].sight * 0.8, k), -14 - GUNS[this.gun].m * 0.8); } // in camera space
   fire(gun) { this.gun = gun; this.kick = 1; this.lit = 0.04; this.since = 0; this.spinV = 40; if (gun !== 2) this.eject(); }
@@ -96,8 +96,9 @@ export class GunView {
     this.arm.position.copy(A).addScaledVector(dir, 0.5); this.arm.scale.x = dir.length(); this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
 
     // ---- pose ----
+    this.float += ((s.air ? clamp(s.vz / 215, -1, 1) * 1.6 : 0) - this.float) * ease(10); const land = Math.sin(Math.PI * (s.land || 0)); // lags behind jumps, dips on landing
     const b = this.bob * (1 - this.ads * 0.85) * (s.run ? 2 : 1), h = 1 - this.ads, breathe = Math.sin(performance.now() / 900) * 0.18 * h, k = this.kick * mix(1, 0.6, this.ads), big = this.gun === 4 ? 1 : 0;
-    this.root.position.set(mix(7.5, 0, this.ads) + Math.cos(this.swing) * 0.8 * b - raise * 1.5, mix(-7 - big * 3, -d.sight * 0.8, this.ads) + breathe - Math.abs(Math.sin(this.swing)) * 0.9 * b - this.draw * 22 - this.busy * 16 - this.run * 2 + raise * 7.5 + jolt * 1.2, -14 + F.back * k + this.run * 2 - raise * 12);
+    this.root.position.set(mix(7.5, 0, this.ads) + Math.cos(this.swing) * 0.8 * b - raise * 1.5, mix(-7 - big * 3, -d.sight * 0.8, this.ads) + breathe - Math.abs(Math.sin(this.swing)) * 0.9 * b - this.draw * 22 - this.busy * 16 - this.run * 2 - land * 2.2 - this.float + raise * 7.5 + jolt * 1.2, -14 + F.back * k + this.run * 2 - raise * 12);
     this.root.rotation.set(raise * -0.12, X + this.sway + this.run * 0.7 + raise * 0.95, F.up * k - this.draw * 0.8 - this.busy * 0.6 - this.run * 0.28 + raise * 0.2 + jolt * 0.06);
     this.fireMesh.visible = this.lit > 0; this.fireMesh.position.set(d.m + 2, 0.5, 0); this.fireMesh.rotation.set(Math.random() * 6, Math.random() * 6, 0); this.fireMesh.scale.setScalar(shotgun ? 1.7 : 0.8 + Math.random() * 0.4); this.light.intensity = this.lit > 0 ? 45 : 0; this.light.position.copy(this.muzzle());
     for (const e of this.shells) { if (e.life <= 0) { e.m.visible = false; continue; } e.life -= dt; e.v.y -= 150 * dt; e.m.position.addScaledVector(e.v, dt); e.m.rotation.x += dt * 14; e.m.rotation.z += dt * 19; }

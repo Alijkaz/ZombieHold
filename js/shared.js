@@ -5,15 +5,17 @@
   const T = 40, W = 60, H = 40;            // tile size (px), map size (tiles)
   const DT = 1 / 30;                       // one simulation / input step
   const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, cash: 200, buildRange: 260, eye: 42, step: 18, run: 1.5, crouch: 0.5, crouchEye: 26 }; // run/crouch = speed multipliers, eye = camera height, step = how much higher you stand on a barricade
+  // up = take-off speed, air = how hard you can steer in the air, max = bunny hop speed limit, grip = how fast the ground takes hold
+  const JUMP = { up: 215, gravity: 620, air: 40, max: 460, grip: 0.45 };
   const CORE = { x: 30 * T, y: 20 * T, r: 42, hp: 1000, tiles: [[29, 19], [30, 19], [29, 20], [30, 20]] };
 
-  // key = number key. rate = shots/s, spread = radians, pierce = extra zombies a bullet goes through
+  // key = number key. rate = shots/s, spread = radians (0 = goes exactly where you aim), pierce = extra zombies a bullet goes through
   const GUNS = [
-    { name: 'Pistol', cost: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0.01, pellets: 1, pierce: 0 },
-    { name: 'SMG', cost: 450, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0.035, pellets: 1, pierce: 0 },
+    { name: 'Pistol', cost: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0 },
+    { name: 'SMG', cost: 450, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0, pellets: 1, pierce: 0 },
     { name: 'Shotgun', cost: 700, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1 },
-    { name: 'Rifle', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0.012, pellets: 1, pierce: 2 },
-    { name: 'Minigun', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0.045, pellets: 1, pierce: 1 },
+    { name: 'Rifle', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2 },
+    { name: 'Minigun', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1 },
   ];
   // How hard the waves are: 2 = twice as many zombies, arriving twice as fast. Each kill pays 1/DIFFICULTY of its
   // cash below, so a wave is worth the same money however hard it is.
@@ -72,13 +74,34 @@
     }
     o.x = Math.max(r, Math.min(W * T - r, o.x)); o.y = Math.max(r, Math.min(H * T - r, o.y));
   }
-  // keys bitmask: 1 forward, 2 back, 4 left, 8 right, 16 run (forward only), 32 crouch; relative to the look direction `a`
-  function movePlayer(p, keys, a, solid) {
+  // One movement step. p = { x, y, z, vx, vy, vz }, z = feet height.
+  // keys bitmask: 1 forward, 2 back, 4 left, 8 right, 16 run (forward only), 32 crouch, 64 jump; relative to the look
+  // direction `a`. On the ground you reach walking speed almost at once. In the air you keep your momentum, and steering
+  // sideways while turning the same way adds a little speed (Quake-style air strafing). Jumping again on landing skips
+  // the ground friction, so chained hops keep that speed: bunny hopping. Holding jump hops automatically.
+  // world = { solid(tx, ty), floor(tx, ty) } where floor is the standing height of a tile
+  function movePlayer(p, keys, a, world) {
+    const floor = () => world.floor(Math.floor(p.x / T), Math.floor(p.y / T));
     let f = (keys & 1 ? 1 : 0) - (keys & 2 ? 1 : 0), r = (keys & 8 ? 1 : 0) - (keys & 4 ? 1 : 0);
     if (f && r) { f *= Math.SQRT1_2; r *= Math.SQRT1_2; }
-    const c = Math.cos(a), s = Math.sin(a), d = PLAYER.speed * DT * (keys & 32 ? PLAYER.crouch : keys & 16 && f > 0 ? PLAYER.run : 1);
-    p.x += (f * c - r * s) * d; p.y += (f * s + r * c) * d;
-    collide(p, PLAYER.r, solid);
+    const c = Math.cos(a), s = Math.sin(a), wx = f * c - r * s, wy = f * s + r * c;
+    let ground = p.vz <= 0 && p.z <= floor() + 0.01;
+    if (ground && keys & 64) { p.vz = JUMP.up; ground = false; }
+    if (ground) {
+      const v = PLAYER.speed * (keys & 32 ? PLAYER.crouch : keys & 16 && f > 0 ? PLAYER.run : 1);
+      p.vx += (wx * v - p.vx) * JUMP.grip; p.vy += (wy * v - p.vy) * JUMP.grip;
+    } else if (f || r) {
+      const add = JUMP.air - (p.vx * wx + p.vy * wy); // only up to a small speed in the wanted direction
+      if (add > 0) { p.vx += wx * add; p.vy += wy * add; }
+      const v = Math.hypot(p.vx, p.vy); if (v > JUMP.max) { p.vx *= JUMP.max / v; p.vy *= JUMP.max / v; }
+    }
+    const x = p.x, y = p.y, dx = p.vx * DT, dy = p.vy * DT;
+    p.x += dx; p.y += dy; collide(p, PLAYER.r, world.solid);
+    if (Math.abs(p.x - x - dx) + Math.abs(p.y - y - dy) > 1e-6) { // slid along something: lose the speed that went into it
+      p.vx = (p.x - x) / DT; p.vy = (p.y - y) / DT; const v = Math.hypot(p.vx, p.vy); if (v > JUMP.max) { p.vx *= JUMP.max / v; p.vy *= JUMP.max / v; }
+    }
+    if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
+    if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, PLAYER, CORE, DIFFICULTY, HEAD, HEADSHOT, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+  return { T, W, H, DT, PLAYER, JUMP, CORE, DIFFICULTY, HEAD, HEADSHOT, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
 });

@@ -31,8 +31,10 @@ class Room {
     p.guns = GUNS.map((g, i) => i === 0); p.ammo = GUNS.map((g) => g.mag); p.gun = 0; p.reload = 0; p.cd = 0;
     this.spawnPlayer(p);
   }
-  spawnPlayer(p) { const a = Math.random() * 6.28; p.x = CORE.x + Math.cos(a) * 85; p.y = CORE.y + Math.sin(a) * 85; p.hp = PLAYER.hp; p.dead = 0; p.hurt = 0; S.collide(p, PLAYER.r, this.solidP); }
+  spawnPlayer(p) { const a = Math.random() * 6.28; p.x = CORE.x + Math.cos(a) * 85; p.y = CORE.y + Math.sin(a) * 85; p.z = p.vx = p.vy = p.vz = 0; p.hp = PLAYER.hp; p.dead = 0; p.hurt = 0; S.collide(p, PLAYER.r, this.solidP); }
   solidP = (tx, ty) => { if (S.mapSolid(tx, ty)) return true; const b = this.builds.get(ty * W + tx); return !!b && BUILDS[b.k].solid; };
+
+  world = { solid: this.solidP, floor: (tx, ty) => { const b = this.builds.get(ty * W + tx); return b && b.k === 'wall' ? PLAYER.step : 0; } }; // you stand on top of barricades
 
   join(name, send) {
     const p = { id: this.nextId++, name, send, a: 0, v: 0, rt: 0, fire: false, inputs: [], budget: 5, seq: 0 };
@@ -149,7 +151,7 @@ class Room {
     let fire = p.fire;
     while (p.inputs.length && p.budget >= 1) {
       const m = p.inputs.shift(); p.budget--; p.seq = m.s; p.a = m.a; p.v = Math.max(-1.5, Math.min(1.5, m.v)); p.rt = m.rt; p.low = !!(m.k & 32); p.fire = !!m.f; fire = fire || p.fire; p.seen = this.time;
-      if (!p.dead) S.movePlayer(p, m.f ? m.k & ~16 : m.k, m.a, this.solidP);
+      if (!p.dead) S.movePlayer(p, m.f ? m.k & ~16 : m.k, m.a, this.world);
     }
     if (this.time - (p.seen || 0) > 500) p.fire = fire = false; // tab hidden / lagging out: stop shooting
     if (p.dead) { p.dead -= DT; if (p.dead <= 0) this.spawnPlayer(p); return; }
@@ -161,7 +163,7 @@ class Room {
     if (p.cd > 0) return;
     if (p.ammo[p.gun] <= 0) { p.reload = g.reload; return; }
     p.cd += 1 / g.rate; p.ammo[p.gun]--; // += keeps odd fire rates accurate on a 30 Hz tick
-    const under = this.builds.get(Math.floor(p.y / T) * W + Math.floor(p.x / T)), eye = (p.low ? PLAYER.crouchEye : PLAYER.eye) + (under ? PLAYER.step : 0);
+    const eye = (p.low ? PLAYER.crouchEye : PLAYER.eye) + p.z;
     let best = null; // one hit marker per trigger pull, however many pellets land
     for (let i = 0; i < g.pellets; i++) {
       const t = Math.random() * 6.28, r = Math.sqrt(Math.random()) * g.spread * (p.low ? 0.5 : 1); // round spread cone
@@ -214,7 +216,7 @@ class Room {
   hurtPlayer(p, dmg) {
     if (p.dead) return;
     p.hp -= dmg; p.hurt = 0; if (p.hp > 0) return;
-    p.hp = 0; p.dead = PLAYER.respawn; p.reload = 0; this.say(`${p.name} went down`);
+    p.hp = 0; p.dead = PLAYER.respawn; p.reload = 0; p.z = p.vx = p.vy = p.vz = 0; this.say(`${p.name} went down`);
   }
 
   stepZombies() {
@@ -274,13 +276,13 @@ class Room {
     const s = {
       t: 's', time: Math.round(this.time), ph: this.phase, w: this.wave, tm: Math.ceil(this.timer), core: Math.ceil(this.core), left: this.queue.length + this.zombies.length,
       z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100)]),
-      p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0, p.low ? 1 : 0, p.reload ? 1 : 0]),
+      p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0, p.low ? 1 : 0, p.reload ? 1 : 0, Math.round(p.z)]),
       e: this.events,
     };
     if (this.buildsDirty) s.b = [...this.builds.values()].map((b) => [b.i, b.k, Math.ceil(b.hp), b.owner]);
     this.buildsDirty = false; this.events = [];
     const head = JSON.stringify(s).slice(0, -1);
-    for (const p of this.players.values()) p.send(`${head},"me":${JSON.stringify({ s: p.seq, x: p.x, y: p.y, ammo: p.ammo[p.gun], rl: r1(p.reload), guns: p.guns })}}`);
+    for (const p of this.players.values()) p.send(`${head},"me":${JSON.stringify({ s: p.seq, x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz, ammo: p.ammo[p.gun], rl: r1(p.reload), guns: p.guns })}}`);
   }
 }
 module.exports = { Room };

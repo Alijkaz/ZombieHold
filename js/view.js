@@ -247,18 +247,18 @@ export class View {
     o.helpTag = new THREE.Sprite(this.helpMat); o.helpTag.renderOrder = 13; o.helpTag.visible = false; g.add(o.helpTag);
     this.scene.add(g); this.players.set(p.id, o); return o;
   }
-  drawPlayers({ players, builds, dt }) {
+  drawPlayers({ players, dt }) {
     const seen = new Set();
     for (const p of players) {
       const o = this.players.get(p.id) || this.makePlayer(p); seen.add(p.id);
       if (p.me) { o.g.visible = false; continue; }
       const moved = Math.hypot(p.x - o.x, p.y - o.y), dir = Math.atan2(p.y - o.y, p.x - o.x); o.x = p.x; o.y = p.y; if (moved > 0.3 && moved < 60) { o.walk += moved * 0.085; o.go = 1; } else o.go = Math.max(0, (o.go || 0) - dt * 8);
-      const b = builds.get(Math.floor(p.y / T) * W + Math.floor(p.x / T)), low = b && b.k === 'wall' && !p.dead ? 18 : 0; o.hop += (low - o.hop) * Math.min(1, dt * 14); // step up onto barricades
+      const air = p.z > 1 && p.z !== PLAYER.step && !p.dead; o.hop = p.dead ? 0 : p.z; if (air) o.go = 0; o.tuck = (o.tuck || 0) + ((air ? 1 : 0) - (o.tuck || 0)) * Math.min(1, dt * 14);
       o.fall += ((p.dead ? 1 : 0) - o.fall) * Math.min(1, dt * 9); o.kick = Math.max(0, o.kick - dt * 12);
       o.g.position.set(p.x, o.hop + o.fall * 7 + Math.abs(Math.sin(o.walk)) * 1.5 * o.go, p.y); o.g.rotation.set(0, -p.a, o.fall * 1.5, 'YXZ'); o.low = (o.low || 0) + ((p.low ? 1 : 0) - (o.low || 0)) * Math.min(1, dt * 12); o.g.scale.y = 1 - o.low * 0.35;
       o.gun.geometry = this.guns[p.gun]; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
       o.gun.position.set(12 - (12 * Math.cos(rz) - 24 * Math.sin(rz)) - o.kick * 4, 24 - (12 * Math.sin(rz) + 24 * Math.cos(rz)), 0);
-      const sw = Math.sin(o.walk) * 0.7 * o.go, back = Math.cos(dir - p.a) < -0.2 ? -1 : 1; o.legs[0].rotation.z = sw * back; o.legs[1].rotation.z = -sw * back;
+      const sw = Math.sin(o.walk) * 0.7 * o.go, back = Math.cos(dir - p.a) < -0.2 ? -1 : 1; o.legs[0].rotation.z = sw * back + o.tuck * 0.7; o.legs[1].rotation.z = -sw * back - o.tuck * 0.5;
       o.help = Math.max(0, (o.help || 0) - dt); o.helpTag.visible = o.help > 0; const hk = Math.max(0.35, Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.z) / 330) * (1 + Math.max(0, o.help - 2.7) * 2 + Math.sin(o.help * 14) * 0.05); if (o.help > 0) { o.helpTag.scale.set(80 * hk, (30 * hk) / o.g.scale.y, 1); if (p.dead) o.helpTag.position.set(30, 0, 0); else o.helpTag.position.set(0, (62 + 34 * hk) / o.g.scale.y, 0); } // grows with distance: readable from anywhere
       const lk = this.near(p.x, p.y); o.label.scale.set(90 * lk, (17 * lk) / o.g.scale.y, 1); o.label.position.y = (60 + 14 * lk) / o.g.scale.y; o.label.visible = !p.dead; if (!p.dead) this.bar(p.x, p.y, 62 + o.hop, 36, p.hp / PLAYER.hp, '#7dff6a');
     }

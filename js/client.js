@@ -14,6 +14,7 @@ const look = { a: -Math.PI / 2, v: 0 };                              // yaw (sam
 let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0, bite = 0, biteAt = null, sens = 1;
 const locked = () => document.pointerLockElement === cv || !!window.ZH.free;
 const solid = (x, y) => { if (S.mapSolid(x, y)) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
+const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : 0; } };
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
 // ---------- network ----------
@@ -50,8 +51,8 @@ function onMessage(m) {
   if (m.b) builds = new Map(m.b.map(([i, k, hp, o]) => [i, { k, hp, o }]));
   // take the server's position, then replay what it hasn't seen yet
   pending = pending.filter((i) => i.s > m.me.s);
-  const p = { x: m.me.x, y: m.me.y }; for (const i of pending) S.movePlayer(p, i.k, i.a, solid);
-  if (!me || Math.hypot(p.x - me.x, p.y - me.y) > 100) { me = p; prev = { ...p }; } else { prev.x += p.x - me.x; prev.y += p.y - me.y; me = p; }
+  const p = { x: m.me.x, y: m.me.y, z: m.me.z, vx: m.me.vx, vy: m.me.vy, vz: m.me.vz }; for (const i of pending) S.movePlayer(p, i.k, i.a, world);
+  if (!me || Math.hypot(p.x - me.x, p.y - me.y) > 100) { me = p; prev = { ...p }; } else { prev.x += p.x - me.x; prev.y += p.y - me.y; prev.z += p.z - me.z; me = p; }
   for (const e of m.e) onEvent(e);
   hud();
 }
@@ -170,6 +171,7 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   const on = locked(), mine = cur.pm.get(myId), alive = mine && !mine[7], fire = on && !mode && (mouse.down || mouse.clicked) ? 1 : 0;
   let k = !on ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) | (keys.KeyS || keys.ArrowDown ? 2 : 0) | (keys.KeyA || keys.ArrowLeft ? 4 : 0) | (keys.KeyD || keys.ArrowRight ? 8 : 0);
   if (on && (keys.ControlLeft || keys.ControlRight || keys.KeyC)) k |= 32; else if ((keys.ShiftLeft || keys.ShiftRight) && k & 1 && !(k & 2) && !fire && !mouse.aim) k |= 16;
+  if (on && keys.Space) k |= 64;
   const i = { t: 'i', s: ++seq, k, a: look.a, v: look.v, f: fire, rt: Math.round(viewTime()) };
   if (on && alive && mode && (mouse.down || mouse.clicked)) { // hold and sweep to place a row
     const m = groundAim(), x = Math.floor(m.x / T), y = Math.floor(m.y / T);
@@ -178,13 +180,13 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   // kick and bang right away instead of waiting for the server
   gunCd = Math.max(gunCd - DT, fire ? -DT : 0);
   if (fire && alive && gunCd <= 0 && ammoShown > 0 && !priv.rl && cur.ph !== 'over') {
-    const g = GUNS[mine[6]]; gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); noise([0.1, 0.07, 0.25, 0.12, 0.06][mine[6]], [1700, 2200, 900, 1400, 1900][mine[6]], 0.3); look.v = Math.min(1.45, look.v + [0.008, 0.004, 0.03, 0.006, 0.003][mine[6]]);
+    const g = GUNS[mine[6]]; gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); noise([0.1, 0.07, 0.25, 0.12, 0.06][mine[6]], [1700, 2200, 900, 1400, 1900][mine[6]], 0.3); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
   }
   mouse.clicked = false; prev = { ...me }; stance = k;
-  if (alive) { S.movePlayer(me, k, look.a, solid); pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
+  if (alive) { const fall = me.vz; S.movePlayer(me, k, look.a, world); if (fall < -120 && me.vz === 0) { land = 1; noise(0.08, 300, 0.25); } pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
   send(i);
 }
-let stance = 0;
+let stance = 0, land = 0, stand = PLAYER.eye, feet = 0; // land = landing dip, stand = eye height above the feet, feet = smoothed foot height
 
 // ---------- HUD ----------
 const buttons = [];
@@ -243,13 +245,14 @@ function frame(now) {
     for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4] }); }
     for (const b of B.p) {
       if (b[0] === myId) continue; const a = A.pm.get(b[0]) || b, k = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 1 : q;
-      scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7], low: b[11], reloading: b[12] });
+      scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, z: a[13] + (b[13] - a[13]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7], low: b[11], reloading: b[12] });
     }
     const mine = cur.pm.get(myId);
     if (mine) {
-      const under = builds.get(Math.floor(scene.y / T) * W + Math.floor(scene.x / T)), want = mine[7] ? 9 : (stance & 32 ? PLAYER.crouchEye : PLAYER.eye) + (under ? PLAYER.step : 0);
-      eye += (want - eye) * Math.min(1, dt * 14); scene.eye = eye; scene.players.push({ id: myId, me: true, x: scene.x, y: scene.y });
-      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = GUNS[mine[6]].reload; scene.missing = GUNS[mine[6]].mag - priv.ammo; scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15); scene.building = !!mode;
+      const z = prev.z + (me.z - prev.z) * f, air = me.vz !== 0; land = Math.max(0, land - dt * 5);
+      stand += ((mine[7] ? 9 : stance & 32 ? PLAYER.crouchEye : PLAYER.eye) - stand) * Math.min(1, dt * 14); feet += (z - feet) * Math.min(1, dt * (air ? 45 : 16)); // steps are smoothed, jumps follow closely
+      eye = stand + feet; scene.air = air; scene.vz = me.vz; scene.land = land; scene.eye = eye; scene.players.push({ id: myId, me: true, x: scene.x, y: scene.y });
+      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = GUNS[mine[6]].reload; scene.missing = GUNS[mine[6]].mag - priv.ammo; scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode;
       if (mode && !mine[7]) {
         const m = groundAim(), tx = Math.floor(m.x / T), ty = Math.floor(m.y / T), x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = BUILDS[mode], has = builds.has(ty * W + tx);
         scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= PLAYER.buildRange && (d ? S.canBuild(tx, ty) && !has && mine[8] >= d.cost : has) };
