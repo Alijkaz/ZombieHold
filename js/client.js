@@ -2,7 +2,7 @@ import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
 import { Voice } from './voice.js';
 const S = window.S;
-const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, NADE } = S;
+const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, NADES, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('join').querySelector('button').disabled = true; }
@@ -83,7 +83,8 @@ function onEvent(e) {
       if (e[1][0] === 'b') { const b = builds.get(+e[1].slice(1)); snd.play(b && b.k === 'cannon' ? 'cannon' : 'turret', at); }
       else { const p = cur && cur.pm.get(+e[1].slice(1)); if (p && performance.now() - (heard.get(p[0]) ?? 0) > 35) { heard.set(p[0], performance.now()); snd.play(GUN_SOUND[p[6]], at); } }
     }
-  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); snd.play(e[3] < 40 ? 'wood' : e[3] >= NADE.radius ? 'blast' : 'boom', { x: e[1], y: e[2] }); }
+  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); snd.play(e[3] < 40 ? 'wood' : 'boom', { x: e[1], y: e[2] }); }
+  else if (k === 'burst') { const at = { x: e[2], y: e[3], h: 8 }; view.burst(e[1], e[2], e[3]); if (e[1] === 1) { snd.play('glass', at); snd.play('ignite', { ...at, delay: 0.05 }); } else if (e[1] === 2) { snd.play('ice', at); snd.play('glass', { ...at, r: 1.35, v: 0.5, delay: 0.03 }); } else snd.play('blast', { ...at, v: e[1] === 3 ? 0.8 : 1, r: e[1] === 3 ? 1.15 : 1 }); }
   else if (k === 'bounce') snd.play('bounce', { x: e[1], y: e[2], h: e[3] });
   else if (k === 'throw') { if (e[1] !== myId) { const p = cur.pm.get(e[1]); if (p) snd.play('toss', { x: p[2], y: p[3], h: 40 }); } }
   else if (k === 'die') { view.die(e[1], e[2], e[3], e[4]); const r = [1, 1.2, 0.7][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
@@ -108,7 +109,7 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault(); // Ctrl is crouch: no save / bookmark / find dialogs
   keys[e.code] = true; if (e.repeat) return;
   if (MODES[e.code]) setMode(MODES[e.code]);
-  else if (/^Digit[1-9]$/.test(e.code)) pickGun(+e.code[5] - 1);
+  else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code[5] - 1; if (i < GUNS.length) pickGun(i); else pickNade(i - GUNS.length); }
   else if (e.code === 'KeyR') send({ t: 'reload' });
   else if (e.code === 'KeyG') send({ t: 'ready' });
   else if (e.code === 'KeyH') send({ t: 'help' });
@@ -150,10 +151,11 @@ addEventListener('wheel', (e) => { // next / previous gun I own
   for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (priv.guns[i]) { pickGun(i); return; } }
 }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
-let tossed = 0;
+let tossed = 0, nade = 0; // nade = which throwable T throws
+const pickNade = (i) => { if (NADES[i]) { nade = i; hud(); } };
 function toss() {
-  const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || now - tossed < NADE.wait * 1000) return;
-  if (!priv.nades && p[8] < NADE.cost) return; tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v }); view.gun.toss(); snd.play('pin'); snd.play('toss', { delay: 0.12 });
+  const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || now - tossed < THROW.wait * 1000) return;
+  if (!priv.nades[nade] && p[8] < NADES[nade].cost) return; tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v, i: nade }); view.gun.toss(nade); if (nade !== 1) snd.play('pin'); hud(); snd.play('toss', { delay: 0.12 });
 }
 function pickGun(i) { if (GUNS[i]) { mode = null; send({ t: 'gun', i }); hud(); } }
 // ground point under the crosshair, kept within building range
@@ -182,6 +184,7 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   if (alive) { const fall = me.vz; S.movePlayer(me, k, look.a, world); if (fall < -120 && me.vz === 0) { land = 1; snd.play('land'); } else if (fall === 0 && me.vz > 100) snd.foot(me.x, me.y, 1.2, false); pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
   send(i);
 }
+const beeps = new Map(); // last beep per decoy
 const heard = new Map(); // last shot heard per teammate
 let stance = 0, land = 0, stand = PLAYER.eye, feet = 0; // land = landing dip, stand = eye height above the feet, feet = smoothed foot height
 
@@ -192,7 +195,8 @@ GUNS.forEach((g, i) => addButton(i + 1, g.name, g.cost, () => pickGun(i), (p) =>
 { const d = document.createElement('div'); d.className = 'gap'; $('bars').append(d); }
 for (const k in BUILDS) addButton(BUILDS[k].key, BUILDS[k].name, BUILDS[k].cost, () => setMode(k), () => ({ on: mode === k }));
 addButton('X', 'Sell', 0, () => setMode('sell'), () => ({ on: mode === 'sell', note: '70% back' }));
-addButton('T', 'Grenade', NADE.cost, () => toss(), () => ({ owned: priv.nades > 0, note: priv.nades > 0 ? 'x' + priv.nades : '' }));
+{ const d = document.createElement('div'); d.className = 'gap'; $('bars').append(d); }
+NADES.forEach((n, i) => addButton(i + 1 + GUNS.length, n.name, n.cost, () => pickNade(i), () => ({ on: nade === i, owned: priv.nades[i] > 0, note: priv.nades[i] > 0 ? 'x' + priv.nades[i] : '' })));
 addButton('H', 'Help!', 0, () => send({ t: 'help' }), () => ({ note: 'shout' }));
 const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 function hud() {
@@ -205,7 +209,7 @@ function hud() {
   text($('cash'), '$' + p[8]); text($('ammo'), priv.rl ? 'Reloading...' : `${GUNS[p[6]].name}  ${priv.ammo} / ${GUNS[p[6]].mag}`);
   $('hp').firstChild.style.width = p[5] + '%';
   text($('big'), cur.ph === 'over' ? `You held until wave ${cur.w}` : p[7] ? `Back in ${p[7]}` : '');
-  text($('help'), mode === 'sell' ? 'Look at a building and click to sell it. Right click to cancel' : mode ? 'Look at the ground and click to place. Right click to cancel' : prep ? 'Q, E, F to build, 1-5 to buy guns. Press G when ready' : '');
+  text($('help'), mode === 'sell' ? 'Look at a building and click to sell it. Right click to cancel' : mode ? 'Look at the ground and click to place. Right click to cancel' : prep ? 'Q, E, F to build, 1-5 to buy guns, 6-9 to pick what T throws. Press G when ready' : '');
   for (const x of buttons) { const s = x.state(p); x.b.className = (s.on ? 'on' : '') + (!s.owned && p[8] < x.cost ? ' poor' : ''); text(x.sm, s.note || (s.owned ? 'owned' : '$' + x.cost)); }
   const t = $('team'); t.textContent = '';
   for (const q of cur.p) { const r = t.insertRow(); for (const v of [q[1] + (prep && q[10] ? ' ✓' : '') + (voice.isTalking(q[0]) || (q[0] === myId && voice.live) ? ' 🔊' : ''), q[7] ? 'down' : q[5] + ' hp', '$' + q[8], q[9] + ' kills']) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); }
@@ -234,18 +238,20 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.2, (now - last) / 1000); last = now;
   if (me && cur) { acc += dt; while (acc >= DT) { acc -= DT; step(); } }
-  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', zombies: [], players: [], nades: [], builds, ghost: null };
+  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', zombies: [], players: [], nades: [], fires: [], builds, ghost: null };
   if (me && cur) {
     const f = acc / DT; scene.x = prev.x + (me.x - prev.x) * f; scene.y = prev.y + (me.y - prev.y) * f; scene.a = look.a; scene.v = look.v;
     // blend the two snapshots around render time
     const rt = viewTime(); let A = snaps[0], B = A; for (const s of snaps) { if (s.time <= rt) { A = s; B = s; } else { B = s; break; } }
     const q = B.time > A.time ? Math.max(0, Math.min(1, (rt - A.time) / (B.time - A.time))) : 0;
-    for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4] }); }
-    for (const b of B.n) { const a = A.nm.get(b[0]) || b; scene.nades.push({ id: b[0], x: a[1] + (b[1] - a[1]) * q, y: a[2] + (b[2] - a[2]) * q, z: a[3] + (b[3] - a[3]) * q }); }
+    for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4], st: b[5] }); }
+    for (const f of cur.f) scene.fires.push({ id: f[0], x: f[1], y: f[2], left: f[3] });
+    for (const b of B.n) { const a = A.nm.get(b[0]) || b; scene.nades.push({ id: b[0], k: b[4], x: a[1] + (b[1] - a[1]) * q, y: a[2] + (b[2] - a[2]) * q, z: a[3] + (b[3] - a[3]) * q }); }
     for (const b of B.p) {
       if (b[0] === myId) continue; const a = A.pm.get(b[0]) || b, k = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 1 : q;
       scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, z: a[13] + (b[13] - a[13]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7], low: b[11], reloading: b[12] });
     }
+    for (const n of scene.nades) if (n.k === 3 && now - (beeps.get(n.id) ?? -1e9) > 420) { beeps.set(n.id, now); snd.beep(n.x, n.y, 1); } if (beeps.size > 50) beeps.clear();
     const mine = cur.pm.get(myId);
     if (mine) {
       const z = prev.z + (me.z - prev.z) * f, air = me.vz !== 0; land = Math.max(0, land - dt * 5);

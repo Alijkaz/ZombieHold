@@ -18,8 +18,15 @@
     { name: 'Rifle', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2 },
     { name: 'Minigun', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1 },
   ];
-  // start = how many you begin with, max = most you can carry, one more per cleared wave. fuse in s, dmg at the centre (edge = 35%)
-  const NADE = { start: 2, max: 4, cost: 75, speed: 520, fuse: 1.9, dmg: 200, radius: 140, wait: 0.7 };
+  // Things you throw. start = how many you begin with, gain = extra per cleared wave (up to max); after that each throw costs money.
+  // fuse in s (hit = breaks on impact instead), dmg at the centre (edge = 35%), time = how long the effect lasts in s
+  const NADES = [
+    { name: 'Grenade', cost: 75, start: 2, gain: 1, max: 4, fuse: 1.9, dmg: 200, radius: 140 },
+    { name: 'Molotov', cost: 100, start: 1, gain: 0, max: 4, fuse: 6, hit: true, radius: 85, time: 7, burn: 30, after: 2.5 }, // burn = damage/s, after = keeps burning this long outside the fire
+    { name: 'Freeze', cost: 125, start: 0, gain: 0, max: 4, fuse: 1.4, dmg: 15, radius: 150, time: 4.5, brute: 2 }, // brute = seconds for brutes
+    { name: 'Decoy', cost: 125, start: 0, gain: 0, max: 4, fuse: 8, dmg: 120, radius: 110, lure: 420 }, // lure = how far zombies hear it
+  ];
+  const THROW = { speed: 520, wait: 0.7, wall: 95 }; // wall = height of the walls, higher throws clear them
   // How hard the waves are: 2 = twice as many zombies, arriving twice as fast. Each kill pays 1/DIFFICULTY of its
   // cash below, so a wave is worth the same money however hard it is.
   const DIFFICULTY = 2;
@@ -107,5 +114,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, DIFFICULTY, NADE, HEAD, HEADSHOT, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, DIFFICULTY, NADES, THROW, HEAD, HEADSHOT, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
 });

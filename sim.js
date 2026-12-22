@@ -1,7 +1,7 @@
 // One Room = one running game. The server owns everything: movement, bullets, zombies, money.
 'use strict';
 const S = require('./js/shared.js');
-const { T, W, H, DT, PLAYER, CORE, DIFFICULTY, NADE, JUMP, GUNS, BUILDS, ZOMBIES, GATES } = S;
+const { T, W, H, DT, PLAYER, CORE, DIFFICULTY, NADES, THROW, JUMP, GUNS, BUILDS, ZOMBIES, GATES } = S;
 const PREP = 25, OVER = 10, MAX_ALIVE = 220;
 const r1 = (v) => Math.round(v * 10) / 10;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -21,14 +21,14 @@ class Room {
 
   reset() {
     this.phase = 'prep'; this.wave = 1; this.timer = PREP; this.core = CORE.hp;
-    this.zombies = []; this.nades = []; this.queue = []; this.spawnCd = 0;
+    this.zombies = []; this.nades = []; this.fires = []; this.queue = []; this.spawnCd = 0;
     this.builds = new Map(); this.buildsDirty = true; this.events = [];
     this.flow = new Int32Array(W * H); this.huntFlow = new Int32Array(W * H); this.reflow();
     for (const p of this.players.values()) this.freshPlayer(p);
   }
   freshPlayer(p) {
     p.cash = PLAYER.cash + (this.wave - 1) * 100; p.kills = 0; p.ready = false;
-    p.guns = GUNS.map((g, i) => i === 0); p.ammo = GUNS.map((g) => g.mag); p.nades = NADE.start; p.nadeCd = 0; p.gun = 0; p.reload = 0; p.cd = 0;
+    p.guns = GUNS.map((g, i) => i === 0); p.ammo = GUNS.map((g) => g.mag); p.nades = NADES.map((n) => n.start); p.nadeCd = 0; p.gun = 0; p.reload = 0; p.cd = 0;
     this.spawnPlayer(p);
   }
   spawnPlayer(p) { const a = Math.random() * 6.28; p.x = CORE.x + Math.cos(a) * 85; p.y = CORE.y + Math.sin(a) * 85; p.z = p.vx = p.vy = p.vz = 0; p.hp = PLAYER.hp; p.dead = 0; p.hurt = 0; S.collide(p, PLAYER.r, this.solidP); }
@@ -55,35 +55,55 @@ class Room {
       if (p.gun !== m.i) { p.gun = m.i; p.reload = 0; p.cd = 0.2; }
     } else if (m.t === 'reload') { if (!p.dead && !p.reload && p.ammo[p.gun] < GUNS[p.gun].mag) p.reload = GUNS[p.gun].reload; }
     else if (m.t === 'ready') { if (this.phase === 'prep') p.ready = !p.ready; }
-    else if (m.t === 'nade') this.throwNade(p, m.a, m.v);
+    else if (m.t === 'nade') this.throwNade(p, m.a, m.v, m.i);
     else if (m.t === 'help') { if (this.time - (p.helped ?? -1e9) > 2000) { p.helped = this.time; this.events.push(['help', p.id]); } } // works while down too
     else if (m.t === 'build') this.build(p, m.k, m.x, m.y);
     else if (m.t === 'sell') this.sell(p, m.x, m.y);
   }
-  throwNade(p, a, v) { // none left? then it costs money
+  throwNade(p, a, v, k = 0) { // none left? then it costs money
     if (p.dead || p.nadeCd > 0 || this.phase === 'over' || !Number.isFinite(a) || !Number.isFinite(v)) return;
-    if (p.nades > 0) p.nades--; else if (p.cash >= NADE.cost) p.cash -= NADE.cost; else return;
-    p.nadeCd = NADE.wait; p.cd = Math.max(p.cd, 0.35);
-    const up = Math.max(-1.4, Math.min(1.4, v + 0.16)), h = Math.cos(up) * NADE.speed; // thrown a little above where you look
-    this.nades.push({ id: this.nextId++, owner: p.id, fuse: NADE.fuse, x: p.x, y: p.y, z: p.z + (p.low ? PLAYER.crouchEye : PLAYER.eye) - 4, vx: Math.cos(a) * h + p.vx * 0.6, vy: Math.sin(a) * h + p.vy * 0.6, vz: Math.sin(up) * NADE.speed });
-    this.events.push(['throw', p.id]);
+    const d = Number.isInteger(k) && NADES[k]; if (!d) return;
+    if (p.nades[k] > 0) p.nades[k]--; else if (p.cash >= d.cost) p.cash -= d.cost; else return;
+    p.nadeCd = THROW.wait; p.cd = Math.max(p.cd, 0.35);
+    const up = Math.max(-1.4, Math.min(1.4, v + 0.16)), h = Math.cos(up) * THROW.speed; // thrown a little above where you look
+    this.nades.push({ id: this.nextId++, k, owner: p.id, fuse: d.fuse, x: p.x, y: p.y, z: p.z + (p.low ? PLAYER.crouchEye : PLAYER.eye) - 4, vx: Math.cos(a) * h + p.vx * 0.6, vy: Math.sin(a) * h + p.vy * 0.6, vz: Math.sin(up) * THROW.speed });
+    this.events.push(['throw', p.id, k]);
   }
   stepNades() {
+    this.stepFires();
+    const wall = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1 && S.map[y * W + x] === 1;
     for (const n of this.nades) {
+      const d = NADES[n.k], z0 = n.z, solid = (x, y) => S.mapSolid(x, y) && !(z0 > THROW.wall && wall(x, y)); // high throws clear the inner walls
       n.fuse -= DT; n.vz -= JUMP.gravity * DT; n.z += n.vz * DT; let hard = 0;
       for (let k = 0; k < 4; k++) { // small steps, so it can't skip into a corner
-        const ox = n.x, oy = n.y, x = ox + (n.vx * DT) / 4, y = oy + (n.vy * DT) / 4; n.x = x; n.y = y; S.collide(n, 5, S.mapSolid);
-        if (S.mapSolid(Math.floor(n.x / T), Math.floor(n.y / T))) { n.x = ox; n.y = oy; n.vx *= -0.5; n.vy *= -0.5; continue; }
-        const dx = n.x - x, dy = n.y - y, d = Math.hypot(dx, dy); if (d < 0.01) continue;
-        const nx = dx / d, ny = dy / d, into = n.vx * nx + n.vy * ny; if (into < 0) { n.vx -= 1.5 * into * nx; n.vy -= 1.5 * into * ny; hard = Math.max(hard, -into); } // off the walls
+        const ox = n.x, oy = n.y, x = ox + (n.vx * DT) / 4, y = oy + (n.vy * DT) / 4; n.x = x; n.y = y; S.collide(n, 5, solid);
+        if (solid(Math.floor(n.x / T), Math.floor(n.y / T))) { n.x = ox; n.y = oy; n.vx *= -0.5; n.vy *= -0.5; continue; }
+        const dx = n.x - x, dy = n.y - y, m = Math.hypot(dx, dy); if (m < 0.01) continue;
+        const nx = dx / m, ny = dy / m, into = n.vx * nx + n.vy * ny; if (into < 0) { n.vx -= 1.5 * into * nx; n.vy -= 1.5 * into * ny; hard = Math.max(hard, -into); } // off the walls
       }
-      if (n.z < 3) { n.z = 3; hard = Math.max(hard, -n.vz); n.vz = n.vz < -60 ? n.vz * -0.42 : 0; n.vx *= 0.72; n.vy *= 0.72; } // off the ground
-      if (hard > 90) this.events.push(['bounce', Math.round(n.x), Math.round(n.y), Math.round(n.z)]);
+      const floor = z0 > THROW.wall && wall(Math.floor(n.x / T), Math.floor(n.y / T)) ? THROW.wall + 2 : 3; // can land on top of a wall
+      let landed = false; if (n.z < floor) { landed = true; n.z = floor; hard = Math.max(hard, -n.vz); n.vz = n.vz < -60 ? n.vz * -0.42 : 0; n.vx *= 0.72; n.vy *= 0.72; } // off the ground
+      if (d.hit && (landed || hard > 0 || this.zombies.some((z) => z.hp > 0 && dist(n, z) < z.r + 6 && n.z < ZOMBIES[z.type].h))) n.fuse = 0;
+      else if (hard > 90) this.events.push(['bounce', Math.round(n.x), Math.round(n.y), Math.round(n.z), n.k]);
+      if (d.lure && landed && !n.flow) this.fillFlow((n.flow = new Int32Array(W * H)), [Math.floor(n.y / T) * W + Math.floor(n.x / T)]); // every zombie's way to the noise
       if (n.fuse > 0) continue;
-      this.events.push(['boom', Math.round(n.x), Math.round(n.y), NADE.radius]);
-      for (const z of this.zombies) { const q = dist(n, z); if (q < NADE.radius + z.r && canSee(n, z)) this.hurtZombie(z, NADE.dmg * (1 - 0.65 * Math.min(1, q / NADE.radius)), n.owner); }
+      this.events.push(['burst', n.k, Math.round(n.x), Math.round(n.y)]);
+      if (d.burn) { this.fires.push({ id: n.id, x: n.x, y: n.y, high: n.z > 90, owner: n.owner, left: d.time }); continue; }
+      for (const z of this.zombies) {
+        const q = dist(n, z); if (z.hp <= 0 || q >= d.radius + z.r || (n.z < 90 && !canSee(n, z))) continue;
+        if (n.k === 2) z.ice = Math.max(z.ice || 0, z.type === 2 ? d.brute : d.time);
+        this.hurtZombie(z, d.dmg * (1 - 0.65 * Math.min(1, q / d.radius)), n.owner);
+      }
     }
     this.nades = this.nades.filter((n) => n.fuse > 0);
+  }
+  stepFires() {
+    const d = NADES[1]; for (const f of this.fires) f.left -= DT; this.fires = this.fires.filter((f) => f.left > 0);
+    for (const z of this.zombies) {
+      if (z.hp <= 0) continue;
+      for (const f of this.fires) if (dist(f, z) < d.radius + z.r / 2 && (f.high || canSee(f, z))) { z.burn = d.after; z.burnBy = f.owner; break; } // standing in several fires doesn't add up
+      if (z.burn > 0) { z.burn -= DT; this.hurtZombie(z, d.burn * DT, z.burnBy); }
+    }
   }
   build(p, k, tx, ty) {
     if (p.dead || this.phase === 'over' || !Object.hasOwn(BUILDS, k) || !Number.isInteger(tx) || !Number.isInteger(ty) || !S.canBuild(tx, ty)) return;
@@ -171,7 +191,7 @@ class Room {
   endWave() {
     const bonus = 75 + 25 * this.wave;
     this.say(`Wave ${this.wave} cleared: +$${bonus}, buildings repaired`);
-    for (const p of this.players.values()) { p.cash += bonus; p.nades = Math.min(NADE.max, p.nades + 1); p.ready = false; if (p.dead) this.spawnPlayer(p); p.hp = PLAYER.hp; }
+    for (const p of this.players.values()) { p.cash += bonus; NADES.forEach((n, i) => { p.nades[i] = Math.max(p.nades[i], Math.min(n.max, p.nades[i] + n.gain)); }); p.ready = false; if (p.dead) this.spawnPlayer(p); p.hp = PLAYER.hp; }
     for (const b of this.builds.values()) b.hp = BUILDS[b.k].hp;
     this.core = Math.min(CORE.hp, this.core + 100);
     this.buildsDirty = true; this.wave++; this.phase = 'prep'; this.timer = PREP;
@@ -255,13 +275,15 @@ class Room {
     const zs = this.zombies, solid = (x, y) => S.mapSolid(x, y) || this.builds.has(y * W + x);
     for (const z of zs) {
       if (z.hp <= 0) continue;
+      if (z.ice > 0) { z.ice -= DT; continue; } // frozen solid
       z.cd -= DT;
       const def = ZOMBIES[z.type], bite = () => { if (z.cd > 0) return false; z.cd = 1; return true; };
-      let target = null, best = 130; // players that get close pull aggro
+      const lure = this.lureFor(z); let target = null, best = lure ? 0 : 130; // players that get close pull aggro
       for (const p of this.players.values()) { const d = dist(p, z); if (!p.dead && d < best && (!p.low || d < 70) && canSee(z, p)) { best = d; target = p; } }
       if (target && best < z.r + PLAYER.r + 5) { if (bite()) { this.hurtPlayer(target, def.dmg); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; }
-      const dc = dist(z, CORE), hunting = z.hunt && this.hasGuns, flow = hunting ? this.huntFlow : this.flow; // no turrets (left)? back to the generator
+      const dc = dist(z, CORE), hunting = !!lure || (z.hunt && this.hasGuns), flow = lure ? lure.flow : hunting ? this.huntFlow : this.flow; // no turrets (left)? back to the generator
       if (!hunting && dc < CORE.r + z.r + 8) { if (bite()) { this.core -= def.dmg; this.events.push(['core']); } continue; }
+      if (lure && dist(z, lure) < 34) continue; // got there: stand around it
       let gx = CORE.x, gy = CORE.y;
       if (target) { gx = target.x; gy = target.y; }
       else if (hunting || dc > 90) {
@@ -288,6 +310,11 @@ class Room {
     }
     for (const z of zs) { S.collide(z, z.r, solid); (z.hist = z.hist || []).push([this.time, z.x, z.y]); if (z.hist.length > 16) z.hist.shift(); }
   }
+  lureFor(z) { // the nearest decoy it can hear, unless walls or barricades make it a long way round
+    let best = null, low = 1e9; const i = Math.floor(z.y / T) * W + Math.floor(z.x / T);
+    for (const n of this.nades) if (n.flow && dist(n, z) < NADES[3].lure && n.flow[i] < Math.min(low, 260)) { low = n.flow[i]; best = n; }
+    return best;
+  }
   stepTurrets() {
     for (const b of this.builds.values()) {
       const d = BUILDS[b.k]; if (!d.range) continue;
@@ -307,9 +334,10 @@ class Room {
   snapshot() {
     const s = {
       t: 's', time: Math.round(this.time), ph: this.phase, w: this.wave, tm: Math.ceil(this.timer), core: Math.ceil(this.core), left: this.queue.length + this.zombies.length,
-      z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100)]),
+      z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100), (z.burn > 0 ? 1 : 0) + (z.ice > 0 ? 2 : 0)]),
       p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0, p.low ? 1 : 0, p.reload ? 1 : 0, Math.round(p.z)]),
-      n: this.nades.map((n) => [n.id, Math.round(n.x), Math.round(n.y), Math.round(n.z)]),
+      n: this.nades.map((n) => [n.id, Math.round(n.x), Math.round(n.y), Math.round(n.z), n.k]),
+      f: this.fires.map((f) => [f.id, Math.round(f.x), Math.round(f.y), r1(f.left)]),
       e: this.events,
     };
     if (this.buildsDirty) s.b = [...this.builds.values()].map((b) => [b.i, b.k, Math.ceil(b.hp), b.owner]);
