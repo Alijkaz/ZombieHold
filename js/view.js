@@ -4,7 +4,7 @@
 import * as THREE from '../lib/three.min.js';
 import { GunView } from './gun.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
-const S = window.S, { T, W, H, CORE, PLAYER, BUILDS, ZOMBIES } = S;
+const S = window.S, { T, W, H, CORE, SHOP, PLAYER, BUILDS, ZOMBIES } = S;
 const COLORS = ['#4fc3ff', '#ffb52e', '#ff7ac8', '#9dff6a', '#c69bff', '#ff8552', '#5affd6', '#fff27a'];
 const MAX_Z = 260, CX = (W * T) / 2, CY = (H * T) / 2;
 
@@ -41,6 +41,19 @@ const wallModel = () => { // sandbags with spikes: low enough to vault
 const baseModel = () => model([box(38, 6, 38, 0, 3, 0, '#3a4045'), box(28, 12, 28, 0, 11, 0, '#565f66'), cyl(9, 11, 8, 0, 20, 0, '#2b3034')]);
 const gunHead = () => model([box(22, 14, 20, -1, 31, 0, '#7f98a6'), box(8, 10, 24, -8, 30, 0, '#4f6470'), box(22, 4, 4, 20, 32, -5, '#15181a'), box(22, 4, 4, 20, 32, 5, '#15181a'), box(4, 3, 8, 7, 39, 0, '#ff5a3a')]);
 const cannonHead = () => model([box(24, 17, 24, -3, 32, 0, '#b5703a'), box(8, 12, 28, -8, 31, 0, '#7d4a25'), cyl(6, 7, 30, 21, 34, 0, '#1b1e20', 10, Math.PI / 2), cyl(8, 8, 6, 36, 34, 0, '#1b1e20', 10, Math.PI / 2)]);
+
+// the shop, front towards +z
+const stallModel = () => {
+  const p = [box(76, 22, 12, 0, 11, 12, '#6b4526'), box(80, 3, 16, 0, 23.5, 12, '#96683c'), box(76, 56, 3, 0, 28, -18, '#5a3b22'), box(70, 2, 7, 0, 22, -13, '#96683c')];
+  for (const x of [-37, 37]) for (const z of [-17, 17]) p.push(box(3, 74, 3, x, 37, z, '#4a3320'));
+  for (let i = 0; i < 8; i++) { const c = i % 2 ? '#efe6d2' : '#c23b2a', x = -36.75 + i * 10.5; p.push(box(10.5, 3, 46, x, 75, 1, c), box(10.5, 8, 1.5, x, 70, 24, c)); }
+  p.push(box(12, 8, 9, -29, 29, 12, '#4d5d33'), box(10, 6, 8, -29, 36, 12, '#5d6d3f'), box(9, 6, 8, 29, 28, 12, '#8f7a50'), box(12, 9, 6, 28, 27.5, -13, '#4d5d33'), box(10, 7, 6, -28, 26.5, -13, '#7d98a6'));
+  return model(p);
+};
+const keeperModel = () => model([
+  box(11, 19, 17, 0, 25, 0, '#3f5a6b'), box(1.5, 20, 13, 6, 22, 0, '#d8c9a0'), box(9, 17, 12, 0, 8, 0, '#2f2a26'), ball(7, 0, 41, 0, '#d9a47c'), box(4, 4, 9, 6, 37.5, 0, '#8d8a84'),
+  cyl(11, 11, 1.5, 0, 45, 0, '#4a3320', 14), cyl(6, 7, 7, 0, 49, 0, '#5a3f28', 12), box(12, 5, 5, 6, 27, 10, '#3f5a6b', 0, -0.25), box(12, 5, 5, 6, 27, -10, '#3f5a6b', 0, -0.25), box(4, 5, 5, 13, 25, 10, '#d9a47c'), box(4, 5, 5, 13, 25, -10, '#d9a47c'),
+]);
 
 // flat ground detail, painted once
 function groundTexture() {
@@ -148,6 +161,17 @@ export class View {
     this.nadeM = nadeModels.map((g) => this.inst(g, 40)); this.flameM = this.inst(new THREE.CylinderGeometry(0, 0.75, 2.2, 6, 1, true).translate(0, 0.7, 0), 1400, glowMat('#ffffff', 0.42), false, true); this.scorchM = this.inst(new THREE.CylinderGeometry(1, 1, 1, 24), 20, glowMat('#ff5a14', 0.35), false); this.fireLight = new THREE.PointLight('#ff8a35', 0, 420, 1.2); this.scene.add(this.fireLight);
     this.iceM = this.inst(new THREE.IcosahedronGeometry(1, 1), 40, glowMat('#7fdcff', 0.5), false); this.blinkM = this.inst(new THREE.IcosahedronGeometry(1, 1), 60, glowMat('#ff3b28', 0.9), false);
     this.guns = S.GUNS.map((_, i) => gunModel(i)); this.players = new Map(); this.zs = new Map();
+    this.shop = new THREE.Group(); this.shop.position.set(SHOP.x, 0, SHOP.y); this.shop.visible = false; this.shopUp = 0; this.scene.add(this.shop);
+    const part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; this.shop.add(m); return m; };
+    part(stallModel()); this.keeper = part(keeperModel()); this.keeper.position.z = -4; part(this.guns[3]).position.set(-24, 17, -23); part(this.guns[2]).position.set(-22, 28, -23);
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.font = '900 72px system-ui'; x.textAlign = 'center'; x.lineWidth = 14; x.lineJoin = 'round'; x.strokeStyle = '#1b1204'; x.fillStyle = '#ffb52e'; x.strokeText('SHOP', 128, 72); x.fillText('SHOP', 128, 72);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; this.shopTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })); this.shopTag.renderOrder = 12; this.scene.add(this.shopTag);
+  }
+  drawShop({ shop, x, y, now, dt }) { // pops up between waves; the shopkeeper looks at you
+    this.shopUp = Math.max(0, Math.min(1, this.shopUp + (shop ? dt : -dt) * 2.5)); const up = this.shopUp; this.shop.visible = this.shopTag.visible = up > 0; if (!up) return;
+    this.shop.scale.setScalar(Math.max(0.01, 1 - (1 - up) ** 3));
+    const turn = Math.atan2(y - SHOP.y + 4, x - SHOP.x) - Math.PI / 2, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6;
+    const k = Math.max(0.45, Math.min(2.5, Math.hypot(x - SHOP.x, y - SHOP.y) / 330)) * up; this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(SHOP.x, 84 + 14 * k, SHOP.y);
   }
 
   clear() { // new connection: forget everything that belonged to the old game
@@ -202,13 +226,14 @@ export class View {
     this.cam.rotation.set(s.v + (Math.random() - 0.5) * k, -s.a - Math.PI / 2 + (Math.random() - 0.5) * k, s.gun === -1 ? 0.5 : 0); this.cam.updateMatrixWorld();
     this.night += ((s.wave ? 1 : 0) - this.night) * Math.min(1, dt * 0.7); const n = this.night; // it gets darker while a wave is on
     this.sky.intensity = 1.7 - n * 0.6; this.sun.intensity = 2.6 - n * 1.3; this.sun.color.set('#ffe2b0').lerp(col.set('#9fb8ff'), n); this.glow.intensity = 6 + n * 14 + Math.sin(t * 5) * 2;
-    const fx = s.menu ? CORE.x : s.x + Math.cos(s.a) * 420, fy = s.menu ? CORE.y : s.y + Math.sin(s.a) * 420, gx = Math.round(fx / 8) * 8, gy = Math.round(fy / 8) * 8; // shadows cover what's ahead this.sun.position.set(gx - 620, 900, gy + 420); this.sun.target.position.set(gx, 0, gy); // snapped so shadow edges don't crawl
+    const fx = s.menu ? CORE.x : s.x + Math.cos(s.a) * 420, fy = s.menu ? CORE.y : s.y + Math.sin(s.a) * 420, gx = Math.round(fx / 8) * 8, gy = Math.round(fy / 8) * 8; // shadows cover what's ahead
+    this.sun.position.set(gx - 620, 900, gy + 420); this.sun.target.position.set(gx, 0, gy); // snapped so shadow edges don't crawl
     this.scene.fog.color.set('#8fa3ad').lerp(col.set('#1a232c'), n); this.scene.background.copy(this.scene.fog.color); this.scene.fog.near = 500 - n * 250; this.scene.fog.far = 3000 - n * 1300; this.moon.position.set(this.cam.position.x - 1500, 1050, this.cam.position.z - 2600);
     this.torch.intensity = s.menu ? 0 : n * 260; const d = v.set(0, 0, -1).applyQuaternion(this.cam.quaternion); this.torch.position.copy(this.cam.position); this.torch.target.position.copy(this.cam.position).addScaledVector(d, 200); this.torch.target.updateMatrixWorld();
     this.flash.intensity *= Math.exp(-dt * 28); this.blast.intensity *= Math.exp(-dt * 10);
     this.ring.position.set(CORE.x, 62 + Math.sin(t * 2) * 12, CORE.y);
 
-    this.right = v.set(1, 0, 0).applyQuaternion(this.cam.quaternion).clone(); this.bars = 0; this.flames = 0; this.drawZombies(s); this.drawPlayers(s); this.drawBuilds(s); this.drawNades(s); this.drawFires(s); this.drawFx(dt); this.drawGhost(s);
+    this.right = v.set(1, 0, 0).applyQuaternion(this.cam.quaternion).clone(); this.bars = 0; this.flames = 0; this.drawZombies(s); this.drawPlayers(s); this.drawBuilds(s); this.drawNades(s); this.drawFires(s); this.drawFx(dt); this.drawGhost(s); this.drawShop(s);
     for (const m of [this.barBg, this.barFg]) { m.count = this.bars; m.instanceMatrix.needsUpdate = true; } this.barFg.instanceColor.needsUpdate = true;
     this.r.clear(); this.r.render(this.scene, this.cam); if (!s.menu && s.gun >= 0) this.gun.render(s, this.cam.aspect, this.night);
   }

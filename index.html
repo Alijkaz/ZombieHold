@@ -43,10 +43,17 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #cash{font-size:24px;font-weight:800;color:var(--acc)}#hp i{background:var(--red)}
 #bars{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto}
 #bars button{width:54px;padding:6px 0;border:2px solid #39413a;border-radius:8px;background:var(--panel);cursor:pointer;font-size:11px;line-height:1.3;white-space:nowrap}
-#bars button.on{border-color:var(--acc)}#bars button.poor{opacity:.45}
+#bars button.on{border-color:var(--acc)}#bars button.none{opacity:.4}
 #bars kbd{display:block;font:700 12px system-ui;color:var(--acc)}#bars small{display:block;font-size:10px;color:#b9c0b4}
 #bars .gap{width:8px}
 #help{position:absolute;bottom:88px;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #000;color:#d5dacf;font-size:14px}
+#prompt{position:absolute;top:58%;left:50%;transform:translateX(-50%);background:var(--panel);padding:10px 18px;border-radius:10px;font-size:18px;font-weight:700}#prompt kbd{font:inherit;background:var(--acc);color:#1b1204;border-radius:5px;padding:2px 9px;margin-right:8px}
+#shop{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.55);z-index:3;padding:16px}
+#shopbox{background:#151a16;border-radius:12px;width:min(1120px,100%);max-height:100%;overflow-y:auto;padding:22px 24px;outline:0}
+#shopbox header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-bottom:16px}#shopbox h2{margin:0 auto 0 0;color:var(--acc);font-size:28px}#shoptime{font-size:16px;color:#cfd5c9;font-variant-numeric:tabular-nums}#shopcash{font-size:28px;color:var(--acc);font-variant-numeric:tabular-nums}
+#goods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:20px}#goods h3{margin:0 0 8px;font-size:17px}#goods section{display:flex;flex-direction:column;gap:6px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;background:#1f2620;border-radius:8px;padding:12px}.item .what{display:grid}.item b{font-size:17px}.item span{font-size:13px;color:#b9c0b4}.item .have{color:#eef0e8;white-space:nowrap}
+.item .acts{grid-column:1/-1;display:flex;gap:6px}.item .acts button{flex:1;border:0;border-radius:6px;padding:8px;background:#39413a;font-weight:700;cursor:pointer;white-space:nowrap}.item .acts button.buy{background:var(--acc);color:#1b1204}.item .acts button:hover:not(:disabled){filter:brightness(1.15)}.item .acts button:disabled{opacity:.35;cursor:default}
 #big{position:absolute;top:30%;width:100%;text-align:center;font-size:42px;font-weight:900;text-shadow:0 3px 10px #000}
 @media(max-width:1180px){#me{bottom:120px}}
 #cross{position:absolute;left:50%;top:50%}
@@ -58,7 +65,7 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #bite{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}#bite::after{content:'';position:absolute;left:-45px;top:-190px;width:90px;height:16px;border-radius:50% 50% 0 0;background:#ff3b28}
 #radar{position:absolute;right:12px;bottom:12px;width:180px;height:180px;border-radius:50%;border:2px solid #39413a;background:#0c0f0d}
 #pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.55);z-index:4}
-#pause div{background:var(--panel);padding:22px 26px;border-radius:12px;width:min(440px,92vw);display:grid;gap:12px}
+#pause div{background:var(--panel);padding:22px 26px;border-radius:12px;width:min(640px,92vw);max-height:96vh;overflow-y:auto;display:grid;gap:12px}
 #pause h2{margin:0;color:var(--acc)}#pause p{margin:0;color:#cfd5c9}#pause label{display:flex;gap:10px;align-items:center}#pause input{flex:1}
 #pause button{padding:12px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:17px;cursor:pointer}#pause button+button{background:#39413a;color:#fff}
 @media(max-width:1240px){#radar{bottom:120px}}
@@ -77,15 +84,20 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
   <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div>
   <canvas id="radar" width="360" height="360"></canvas>
   <div id="big"></div>
+  <div id="prompt" hidden><kbd>B</kbd>Open shop</div>
   <div id="me"><div id="cash"></div><div id="ammo"></div><div class="bar" id="hp"><i></i></div></div>
   <div id="talk" hidden>Talking</div>
   <div id="help"></div>
   <div id="bars"></div>
 </div>
+<div id="shop" hidden><div id="shopbox" role="dialog" aria-labelledby="shoptitle" tabindex="-1">
+  <header><h2 id="shoptitle">Shop</h2><span id="shoptime"></span><b id="shopcash"></b><button id="shopdone" class="go" type="button">Done (B)</button></header>
+  <div id="goods"></div>
+</div></div>
 <div id="pause" hidden><div>
   <h2>Paused (the game keeps going)</h2>
   <p id="info"></p>
-  <p>WASD move, Shift run, Space jump, Ctrl or C crouch. Hold Space to keep hopping, and in the air hold A or D while turning the same way to gain speed. Left mouse shoots, right mouse aims. Mouse wheel or 1-5 switches guns, R reloads. Q, E and F build, X sells. 6-9 picks a grenade, Molotov, freeze grenade or decoy, and T throws it. H shouts HELP, hold V to talk to players near you. G ready, M mute, Esc frees the mouse.</p>
+  <p>WASD move, Shift run, Space jump, Ctrl or C crouch. Hold Space to keep hopping, and in the air hold A or D while turning the same way to gain speed. Left mouse shoots, right mouse aims. Mouse wheel or 1-5 switches guns, R reloads. Between waves, walk to the shopkeeper and press B to buy and sell. During a wave you only have what you bought. Q, E and F place buildings, X picks one up again. Damage stays after a wave: press Z and hold the left mouse button on a building to repair it, much faster between waves. 6-9 picks a grenade, Molotov, freeze grenade or decoy, and G throws it. H shouts HELP, hold V to talk to players near you. T ready, M mute, Esc frees the mouse.</p>
   <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
   <label>Volume <input id="vol" type="range" min="0" max="1" step="0.02"></label>
   <label>Voice chat <select id="mic"><option value="ptt">Hold V to talk</option><option value="open">Always on</option><option value="off">Microphone off</option></select></label>
