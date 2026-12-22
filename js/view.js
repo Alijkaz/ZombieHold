@@ -171,7 +171,8 @@ export class View {
     this.shopUp = Math.max(0, Math.min(1, this.shopUp + (shop ? dt : -dt) * 2.5)); const up = this.shopUp; this.shop.visible = this.shopTag.visible = up > 0; if (!up) return;
     this.shop.scale.setScalar(Math.max(0.01, 1 - (1 - up) ** 3));
     const turn = Math.atan2(y - SHOP.y + 4, x - SHOP.x) - Math.PI / 2, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6;
-    const k = Math.max(0.45, Math.min(2.5, Math.hypot(x - SHOP.x, y - SHOP.y) / 330)) * up; this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(SHOP.x, 84 + 14 * k, SHOP.y);
+    const away = Math.hypot(x - SHOP.x, y - SHOP.y), k = Math.max(0.45, Math.min(2.5, away / 330)) * up; this.shopTag.material.opacity = Math.max(0, Math.min(1, (away - 170) / 80)); // no need for the sign when you stand in front of it
+    this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(SHOP.x, 84 + 14 * k, SHOP.y);
   }
 
   clear() { // new connection: forget everything that belonged to the old game

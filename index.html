@@ -6,6 +6,7 @@
 <title>ZombieHold</title>
 <link rel="icon" href="data:,">
 <style>
+@font-face{font-family:'Barlow Condensed';font-weight:600;src:url(fonts/barlow-condensed-600.woff2) format('woff2')}@font-face{font-family:'Barlow Condensed';font-weight:700;src:url(fonts/barlow-condensed-700.woff2) format('woff2')}
 :root{color-scheme:dark;--acc:#ffb52e;--red:#e2412f;--panel:rgba(14,17,15,.85)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#101411;color:#eef0e8;font:15px/1.4 system-ui,sans-serif;user-select:none}
@@ -33,29 +34,41 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #err{margin:0;min-height:1.4em}
 #err{color:#ff8a7a!important}
 #hud{pointer-events:none;position:fixed;inset:0}
-#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);text-align:center;background:var(--panel);padding:8px 18px;border-radius:10px;min-width:300px}
-#top b{font-size:20px}
-.bar{height:10px;background:#2b312c;border-radius:5px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:#4fc3ff}
-#team{position:absolute;top:12px;left:12px;background:var(--panel);padding:8px 12px;border-radius:10px;font-size:14px}
-#team td{padding:1px 6px}
-#feed{position:absolute;top:12px;right:12px;text-align:right;text-shadow:0 1px 3px #000}
-#me{position:absolute;left:12px;bottom:12px;width:210px;background:var(--panel);padding:10px 14px;border-radius:10px}
-#cash{font-size:24px;font-weight:800;color:var(--acc)}#hp i{background:var(--red)}
-#bars{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto}
-#bars button{width:54px;padding:6px 0;border:2px solid #39413a;border-radius:8px;background:var(--panel);cursor:pointer;font-size:11px;line-height:1.3;white-space:nowrap}
-#bars button.on{border-color:var(--acc)}#bars button.none{opacity:.4}
-#bars kbd{display:block;font:700 12px system-ui;color:var(--acc)}#bars small{display:block;font-size:10px;color:#b9c0b4}
-#bars .gap{width:8px}
-#help{position:absolute;bottom:88px;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #000;color:#d5dacf;font-size:14px}
-#prompt{position:absolute;top:58%;left:50%;transform:translateX(-50%);background:var(--panel);padding:10px 18px;border-radius:10px;font-size:18px;font-weight:700}#prompt kbd{font:inherit;background:var(--acc);color:#1b1204;border-radius:5px;padding:2px 9px;margin-right:8px}
+#hud{font:600 clamp(14px,1.25vw,22px)/1.2 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.85);letter-spacing:.02em}
+#hud .corner{position:absolute;width:32em;height:16em}#hud .corner.l{left:0;bottom:0;background:radial-gradient(ellipse at 0 100%,rgba(0,0,0,.6),transparent 70%)}#hud .corner.r{right:0;bottom:0;background:radial-gradient(ellipse at 100% 100%,rgba(0,0,0,.7),transparent 70%)}
+#hud kbd{font:inherit;font-weight:700;font-size:.85em;text-shadow:none;background:#eef0e8;color:#14170f;border-radius:3px;padding:0 .4em}#hud svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))}
+.bar{display:block;height:.35em;background:rgba(0,0,0,.55);overflow:hidden}.bar i{display:block;height:100%;background:#fff}
+#left{position:absolute;top:1.2em;left:1.2em;width:12em}#radar{display:block;width:12em;height:12em;border:1px solid rgba(255,255,255,.35);border-radius:4px;opacity:.92}
+#feed{margin-top:.6em;width:22em;white-space:pre-line}
+#top{position:absolute;top:.8em;left:50%;transform:translateX(-50%);text-align:center;width:32em}#compass{display:block;width:100%}#hud .corner.t{top:0;left:50%;width:46em;height:9em;transform:translateX(-50%);background:radial-gradient(ellipse at 50% 0,rgba(0,0,0,.6),transparent 70%)}
+#top p{margin:.1em 0 .25em;display:flex;justify-content:center;align-items:baseline;gap:.7em;white-space:nowrap}#wave{font-size:1.6em;font-weight:700;text-transform:uppercase}#sub{font-size:1.15em;font-variant-numeric:tabular-nums}
+#top .bar{width:14em;margin:auto}#core{background:#4fc3ff!important}#core.low{background:#ff4a38!important}
+#me{position:absolute;left:1.6em;bottom:1.4em;width:14em}#me p{margin:0 0 .25em;display:flex;justify-content:space-between;align-items:baseline}#myname2{font-size:1.2em;font-weight:700}#hpnum{font-size:1.2em;font-weight:700}#hp{height:.5em}#hp.low i{background:#ff4a38}
+#cash{font-size:2em;font-weight:700;line-height:1;color:var(--acc);margin-bottom:.15em}
+#squad{display:grid;gap:.4em;margin-bottom:.9em}#squad div{width:9em}#squad .bar{height:.22em}#squad .down{opacity:.55}
+#talk{color:#7dff6a;margin-bottom:.4em}
+#gun{position:absolute;right:1.6em;bottom:1.3em;display:grid;justify-items:end;text-align:right}
+#gunicon svg{width:auto;height:3.2em}#gunname{font-size:1.1em;text-transform:uppercase}
+#rounds{display:flex;align-items:baseline;gap:.35em;line-height:1}#ammo{font-size:3.6em;font-weight:700;line-height:.95;font-variant-numeric:tabular-nums}#ammo.low{color:#ff5a48}#mag{font-size:1.5em;color:#d3d8cd}
+#gun>.bar{width:9.5em;height:.2em;background:rgba(255,255,255,.25)}
+#gear{display:flex;align-items:end;gap:1em;margin-top:.7em}#nades{display:flex;gap:.35em}#nades div{display:grid;justify-items:center;padding:.25em .35em .1em;border-bottom:.18em solid transparent;opacity:.75}#nades svg,#gear>div>svg{width:1.8em;height:1.8em}#nades .on{opacity:1;border-color:var(--acc)}#nades .none{opacity:.28}
+#gear .group{display:grid;justify-items:center;gap:.3em}#gear .group>span{display:flex;gap:.35em;align-items:center;font-size:.9em}#gear .b{display:grid;justify-items:center;padding:.25em .35em .1em;border-bottom:.18em solid transparent}#gear .b svg{width:1.8em;height:1.8em}
+#guns{display:grid;gap:.3em;margin-bottom:.8em;opacity:0;transition:opacity .25s}#guns.show{opacity:1}#guns div{display:grid;grid-template-columns:auto 5em 4.6em;align-items:center;gap:.6em;opacity:.6}#guns div.on{opacity:1}#guns svg{width:5em;height:1.7em}#guns b{text-align:left;text-transform:uppercase}
+#wheel{position:absolute;left:50%;top:50%;width:min(62vh,30em);height:min(62vh,30em);transform:translate(-50%,-50%);animation:wheel .12s .09s both}@keyframes wheel{from{opacity:0;scale:.92}}
+#wheel .ring{position:absolute;inset:0;width:100%;height:100%;filter:none}#wheel .hub{fill:rgba(12,15,13,.78)}#wheel .seg{fill:rgba(12,15,13,.78);stroke:rgba(255,255,255,.22);stroke-width:1}#wheel .seg.on{fill:var(--acc);stroke:#fff}#wheel .seg.none.on{fill:rgba(120,40,30,.85)}#wheel .tip{fill:#fff;display:none}
+#wheel .opt{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;font-size:1.15em}#wheel .opt svg{width:2.9em;height:2.9em}#wheel .opt.none{opacity:.4}
+#wheel .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:29%;text-wrap:balance;text-align:center;display:grid}#wheel .mid b{font-size:1.5em;font-weight:700;text-transform:uppercase;line-height:1.05}#wheel .mid span{line-height:1.15}
+#gain{position:absolute;left:calc(50% + 2.2em);top:calc(50% - 2.6em);font-size:1.5em;font-weight:700;color:#ffd84a;opacity:0;transition:opacity .3s}#gain.show{opacity:1;transition:none}
+#board{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:min(46em,90vw);background:rgba(12,15,13,.88);border-collapse:collapse;font-size:1.15em;text-shadow:none}#board th{text-align:left;color:#b9c0b4;font-weight:600;padding:.6em 1em}#board td{padding:.55em 1em;border-top:1px solid rgba(255,255,255,.1);font-variant-numeric:tabular-nums}
+#help{position:absolute;bottom:3.2em;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:1.1em}
+#prompt{position:absolute;top:60%;left:50%;transform:translateX(-50%);font-size:1.35em;font-weight:700}#prompt kbd{background:var(--acc)!important;margin-right:.45em}
 #shop{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.55);z-index:3;padding:16px}
 #shopbox{background:#151a16;border-radius:12px;width:min(1120px,100%);max-height:100%;overflow-y:auto;padding:22px 24px;outline:0}
 #shopbox header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-bottom:16px}#shopbox h2{margin:0 auto 0 0;color:var(--acc);font-size:28px}#shoptime{font-size:16px;color:#cfd5c9;font-variant-numeric:tabular-nums}#shopcash{font-size:28px;color:var(--acc);font-variant-numeric:tabular-nums}
 #goods{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:20px}#goods h3{margin:0 0 8px;font-size:17px}#goods section{display:flex;flex-direction:column;gap:6px}
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;background:#1f2620;border-radius:8px;padding:12px}.item .what{display:grid}.item b{font-size:17px}.item span{font-size:13px;color:#b9c0b4}.item .have{color:#eef0e8;white-space:nowrap}
 .item .acts{grid-column:1/-1;display:flex;gap:6px}.item .acts button{flex:1;border:0;border-radius:6px;padding:8px;background:#39413a;font-weight:700;cursor:pointer;white-space:nowrap}.item .acts button.buy{background:var(--acc);color:#1b1204}.item .acts button:hover:not(:disabled){filter:brightness(1.15)}.item .acts button:disabled{opacity:.35;cursor:default}
-#big{position:absolute;top:30%;width:100%;text-align:center;font-size:42px;font-weight:900;text-shadow:0 3px 10px #000}
-@media(max-width:1180px){#me{bottom:120px}}
+#big{position:absolute;top:28%;width:100%;text-align:center;font-size:2.8em;font-weight:700}
 #cross{position:absolute;left:50%;top:50%}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
 #cross i:nth-child(1){width:2px;height:8px;left:-1px;top:calc(-8px - var(--gap,6px))}#cross i:nth-child(2){width:2px;height:8px;left:-1px;top:var(--gap,6px)}
@@ -63,32 +76,36 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #mark{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;opacity:0;transform:rotate(45deg);--c:#fff;background:linear-gradient(var(--c),var(--c)) 50% 0/3px 11px no-repeat,linear-gradient(var(--c),var(--c)) 50% 100%/3px 11px no-repeat,linear-gradient(var(--c),var(--c)) 0 50%/11px 3px no-repeat,linear-gradient(var(--c),var(--c)) 100% 50%/11px 3px no-repeat}
 #pain{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 160px 40px #b3140a}
 #bite{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}#bite::after{content:'';position:absolute;left:-45px;top:-190px;width:90px;height:16px;border-radius:50% 50% 0 0;background:#ff3b28}
-#radar{position:absolute;right:12px;bottom:12px;width:180px;height:180px;border-radius:50%;border:2px solid #39413a;background:#0c0f0d}
 #pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.55);z-index:4}
 #pause div{background:var(--panel);padding:22px 26px;border-radius:12px;width:min(640px,92vw);max-height:96vh;overflow-y:auto;display:grid;gap:12px}
 #pause h2{margin:0;color:var(--acc)}#pause p{margin:0;color:#cfd5c9}#pause label{display:flex;gap:10px;align-items:center}#pause input{flex:1}
 #pause button{padding:12px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:17px;cursor:pointer}#pause button+button{background:#39413a;color:#fff}
-@media(max-width:1240px){#radar{bottom:120px}}
-#talk{position:absolute;left:12px;bottom:112px;background:var(--panel);color:#7dff6a;font-weight:700;padding:6px 12px;border-radius:8px}
 #pause select{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #475047;background:#0c0f0d;color:#fff}
-@media(max-width:1180px){#talk{bottom:220px}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hud" hidden>
-  <table id="team"></table>
-  <div id="top"><b id="wave"></b><div id="sub"></div><div class="bar"><i id="core"></i></div></div>
-  <div id="feed"></div>
+  <div class="corner l"></div><div class="corner r"></div><div class="corner t"></div>
   <div id="pain"></div><div id="bite"></div>
-  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div>
-  <canvas id="radar" width="360" height="360"></canvas>
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="gain"></div>
+  <div id="left"><canvas id="radar" width="360" height="360"></canvas><div id="feed"></div></div>
+  <div id="top"><canvas id="compass" width="780" height="80"></canvas><p><b id="wave"></b><span id="sub"></span></p><div class="bar"><i id="core"></i></div></div>
   <div id="big"></div>
-  <div id="prompt" hidden><kbd>B</kbd>Open shop</div>
-  <div id="me"><div id="cash"></div><div id="ammo"></div><div class="bar" id="hp"><i></i></div></div>
-  <div id="talk" hidden>Talking</div>
+  <div id="prompt" hidden><kbd id="pkey"></kbd><span id="ptext"></span></div>
   <div id="help"></div>
-  <div id="bars"></div>
+  <div id="me"><div id="talk" hidden>Talking</div><div id="squad"></div><div id="cash"></div><p><span id="myname2"></span><b id="hpnum"></b></p><div class="bar" id="hp"><i></i></div></div>
+  <div id="gun">
+    <div id="guns"></div>
+    <div id="gunicon"></div><span id="gunname"></span>
+    <div id="rounds"><b id="ammo"></b><span id="mag"></span></div><div class="bar"><i id="load"></i></div>
+    <div id="gear">
+      <div class="group"><div class="b" id="buildicon"></div><span><kbd>Q</kbd>Build</span></div>
+      <div class="group"><div id="nades"></div><span><kbd>G</kbd>Throw <kbd>E</kbd>Choose</span></div>
+    </div>
+  </div>
+  <table id="board" hidden><thead><tr><th>Player</th><th>Kills</th><th>Cash</th><th>Health</th><th></th></tr></thead><tbody></tbody></table>
+  <div id="wheel" hidden></div>
 </div>
 <div id="shop" hidden><div id="shopbox" role="dialog" aria-labelledby="shoptitle" tabindex="-1">
   <header><h2 id="shoptitle">Shop</h2><span id="shoptime"></span><b id="shopcash"></b><button id="shopdone" class="go" type="button">Done (B)</button></header>
@@ -97,7 +114,7 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 <div id="pause" hidden><div>
   <h2>Paused (the game keeps going)</h2>
   <p id="info"></p>
-  <p>WASD move, Shift run, Space jump, Ctrl or C crouch. Hold Space to keep hopping, and in the air hold A or D while turning the same way to gain speed. Left mouse shoots, right mouse aims. Mouse wheel or 1-5 switches guns, R reloads. Between waves, walk to the shopkeeper and press B to buy and sell. During a wave you only have what you bought. Q, E and F place buildings, X picks one up again. Damage stays after a wave: press Z and hold the left mouse button on a building to repair it, much faster between waves. 6-9 picks a grenade, Molotov, freeze grenade or decoy, and G throws it. H shouts HELP, hold V to talk to players near you. T ready, M mute, Esc frees the mouse.</p>
+  <p>WASD move, Shift run, Space jump, Ctrl or C crouch. Hold Space to keep hopping, and in the air hold A or D while turning the same way to gain speed. Left mouse shoots, right mouse aims. Mouse wheel or 1-5 switches guns, R reloads. Between waves, walk to the shopkeeper and press B to buy and sell. During a wave you only have what you bought. Hold Q, move the mouse and let go to choose a building to place, repair or pick up; tap Q for the last one. Damage stays after a wave, and repairs are much faster between waves. Hold E to choose what G throws. Tab shows the scoreboard. H shouts HELP, hold V to talk to players near you. T ready, M mute, Esc frees the mouse.</p>
   <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
   <label>Volume <input id="vol" type="range" min="0" max="1" step="0.02"></label>
   <label>Voice chat <select id="mic"><option value="ptt">Hold V to talk</option><option value="open">Always on</option><option value="off">Microphone off</option></select></label>

@@ -8,7 +8,7 @@ Online co-op first-person zombie shooter + tower defense. Keep the generator ali
 
 Set `PORT` to use another port. Players pick a server from the list or create one, public or private with a 4-digit PIN. While you play, the address bar is an invite link.
 
-Between waves a shopkeeper sets up a stall next to the generator (yellow dot on the radar). Walk up and press `B` to buy guns, buildings and throwables, or to sell buildings you carry. The stall is gone during a wave: then you only have what's in your inventory. `X` picks an undamaged building back up. Damage stays between waves: press `Z` and hold click on a building to repair it for free, four times faster between waves.
+Between waves a shopkeeper sets up a stall next to the generator (yellow dot on the radar). Walk up and press `B` to buy guns, buildings and throwables, or to sell buildings you carry. The stall is gone during a wave: then you only have what's in your inventory. Hold `Q` for the build wheel (place, repair, pick up) and `E` for the equipment wheel; `G` throws. Damage stays between waves; repairs are free and four times faster between waves.
 
 Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minutes, 5 wrong PINs per minute, 20 connections. An empty server closes after 45 seconds. Behind a reverse proxy the visitor's IP is read from `X-Forwarded-For`; in that case don't expose the game's own port to the internet, or the limits can be dodged.
 
@@ -17,6 +17,7 @@ Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minut
 - `js/client.js`: networking, input, prediction and HUD
 - `js/voice.js`, `js/mic.js`: proximity voice chat, relayed by the server. Browsers only allow the microphone on `https://` or `localhost`; over plain `http` you can hear but not talk
 - `js/sound.js`: audio engine; the recordings are in `sounds/` (CC0, see `sounds/CREDITS.md`)
+- `js/hud.js`: HUD icons, the build and equipment wheels, compass (font: Barlow Condensed, OFL, in `fonts/`)
 - `js/gun.js`: the gun in your hands and its animations
 - `js/view.js`: the 3D scene (Three.js, bundled in `lib/`)
 - `server.js`: static files, server list, limits and WebSockets

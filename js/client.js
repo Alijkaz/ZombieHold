@@ -1,6 +1,7 @@
 import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
 import { Voice } from './voice.js';
+import { Wheel, GUN_ICONS, NADE_ICONS, BUILD_ICONS, drawCompass } from './hud.js';
 const S = window.S;
 const { T, W, H, DT, PLAYER, CORE, SHOP, FIX, GUNS, BUILDS, NADES, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
@@ -36,7 +37,7 @@ function connect(hello) { // hello = join or create message
   ws.onopen = () => send({ ...hello, name });
   ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
-    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = false; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
+    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
     $('menu').hidden = false; $('hud').hidden = true;
     $('err').textContent = leaving ? '' : ev.code === 4000 ? ev.reason : 'Connection lost. If your server is still listed, you can rejoin it.'; if (leaving) link('');
     refresh();
@@ -133,17 +134,32 @@ if (view) view.gun.sound = (k) => { // the gun animation tells us when parts mov
 };
 
 // ---------- input ----------
-const MODES = { KeyQ: 'wall', KeyE: 'gun', KeyF: 'cannon', KeyX: 'take', KeyZ: 'fix' };
+const MODES = { KeyX: 'take', KeyZ: 'fix' };
+// hold Q or E: a wheel of what you carry. A quick tap skips the wheel
+const wheel = new Wheel($('wheel')); let wheelKey = '', lastBuild = 'wall';
+const BUILD_LIST = [...Object.keys(BUILDS), 'fix', 'take'];
+function openWheel(code) {
+  const p = cur.pm.get(myId); if (!locked() || !p || p[7] || wheel.isOpen) return; wheelKey = code; mouse.down = mouse.clicked = mouse.aim = false;
+  if (code === 'KeyQ') wheel.open('Build', BUILD_LIST.map((k) => { const d = BUILDS[k]; return d ? { name: d.name, info: priv.stock[k] ? d.info : 'Buy it at the shop between waves', icon: BUILD_ICONS[k], note: 'x' + priv.stock[k], none: !priv.stock[k] } : k === 'fix' ? { name: 'Repair', info: 'Hold click on a damaged building', icon: BUILD_ICONS.fix, note: 'Repair' } : { name: 'Pick up', info: 'Take an undamaged building back', icon: BUILD_ICONS.take, note: 'Pick up' }; }), BUILD_LIST.indexOf(mode));
+  else wheel.open('Equipment', NADES.map((d, i) => ({ name: d.name, info: priv.nades[i] ? d.info : 'Buy it at the shop between waves', icon: NADE_ICONS[i], note: 'x' + priv.nades[i], none: !priv.nades[i] })), nade);
+}
+function closeWheel(cancel) {
+  if (!wheel.isOpen) return; const quick = performance.now() - wheel.at < 220, build = wheelKey === 'KeyQ', i = wheel.close(); if (cancel || !me) return;
+  if (i >= 0) { if (!build) pickNade(i); else if (mode !== BUILD_LIST[i]) setMode(BUILD_LIST[i]); }
+  else if (quick && build) { if (mode) { mode = null; hud(); } else setMode(priv.stock[lastBuild] ? lastBuild : Object.keys(BUILDS).find((k) => priv.stock[k]) || lastBuild); }
+  else if (quick) { for (let k = 1; k <= NADES.length; k++) { const j = (nade + k) % NADES.length; if (priv.nades[j]) { pickNade(j); break; } } }
+}
 const setMode = (m) => {
   if (BUILDS[m] && !priv.stock[m]) { note(`You have no ${BUILDS[m].name.toLowerCase()}. The shop sells them between waves`); hud(); return; }
-  mode = mode === m ? null : m; hud();
+  mode = mode === m ? null : m; if (BUILDS[mode]) lastBuild = mode; hud();
 };
 addEventListener('keydown', (e) => {
   if (!me || e.metaKey || e.altKey) return;
   if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
   if (e.ctrlKey || e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault(); // Ctrl is crouch: no save / bookmark / find dialogs
   keys[e.code] = true; if (e.repeat) return;
-  if (MODES[e.code]) setMode(MODES[e.code]);
+  if (e.code === 'KeyQ' || e.code === 'KeyE') openWheel(e.code);
+  else if (MODES[e.code]) setMode(MODES[e.code]);
   else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code[5] - 1; if (i < GUNS.length) pickGun(i); else pickNade(i - GUNS.length); }
   else if (e.code === 'KeyR') send({ t: 'reload' });
   else if (e.code === 'KeyT') send({ t: 'ready' });
@@ -154,8 +170,8 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyM') snd.mute();
   else if (e.code === 'Escape') { mode = null; hud(); }
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyV') voice.press(false); });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === wheelKey) closeWheel(); if (e.code === 'KeyV') voice.press(false); });
+addEventListener('blur', () => { closeWheel(true); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; });
 // Ctrl+W closes the tab and pages can't block it, so at least make the browser ask first
 addEventListener('beforeunload', (e) => { if (ws && me) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -172,13 +188,15 @@ $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+
 };
 // Chrome refuses to lock again for about a second after Esc: try once more by itself
 let relock = 0; document.addEventListener('pointerlockerror', () => { if (me && performance.now() - relock > 4000) { relock = performance.now(); setTimeout(lock, 1100); } });
-document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; $('pause').hidden = on || !me || shopping; mouse.down = mouse.clicked = mouse.aim = false; });
+document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; $('pause').hidden = on || !me || shopping; if (!on) closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== cv || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers send a huge jump now and then
+  if (wheel.isOpen) { wheel.move(e.movementX, e.movementY); return; }
   const k = 0.0022 * sens * (view.fov / view.baseFov); look.a += e.movementX * k; look.v = Math.max(-1.45, Math.min(1.45, look.v - e.movementY * k));
 });
 addEventListener('mousedown', (e) => {
   if (!me || !locked()) return;
+  if (wheel.isOpen) { closeWheel(e.button !== 0); return; }
   if (e.button === 0) { mouse.down = mouse.clicked = true; lastTile = -1; } else if (e.button === 2) { if (mode) { mode = null; hud(); } else mouse.aim = true; }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; else if (e.button === 2) mouse.aim = false; });
@@ -188,12 +206,13 @@ addEventListener('wheel', (e) => { // next / previous gun I own
 }, { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
 let tossed = 0, nade = 0; // nade = which throwable G throws
-const pickNade = (i) => { if (NADES[i]) { nade = i; hud(); } };
+const pickNade = (i) => { if (!NADES[i]) return; if (priv.nades[i]) nade = i; else note(`You have no ${NADES[i].name.toLowerCase()}. The shop sells them between waves`); hud(); };
 function toss() {
   const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || now - tossed < THROW.wait * 1000) return;
   if (!priv.nades[nade]) { note(`You have no ${NADES[nade].name.toLowerCase()} left`); hud(); return; } tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v, i: nade }); view.gun.toss(nade); if (nade !== 1) snd.play('pin'); hud(); snd.play('toss', { delay: 0.12 });
 }
-function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't own the ${GUNS[i].name.toLowerCase()}. The shop sells it between waves`); hud(); } else if (GUNS[i]) { mode = null; send({ t: 'gun', i }); hud(); } }
+function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't own the ${GUNS[i].name.toLowerCase()}. The shop sells it between waves`); hud(); } else if (GUNS[i]) { mode = null; gunsAt = performance.now(); send({ t: 'gun', i }); hud(); } }
+let gunsAt = -1e9; // when I last switched: the list of my guns shows for a moment
 // ground point under the crosshair, kept within building range
 function groundAim() {
   const d = Math.min(PLAYER.buildRange - 30, look.v < -0.02 ? eye / Math.tan(-look.v) : 1e9); return { x: me.x + Math.cos(look.a) * d, y: me.y + Math.sin(look.a) * d };
@@ -209,7 +228,7 @@ const damaged = (b) => b.hp < BUILDS[b.k].hp;
 
 const viewTime = () => performance.now() - offset - DELAY; // server time of what's on screen
 function step() { // one fixed 30 Hz input step: predict locally, tell the server
-  const on = locked(), mine = cur.pm.get(myId), alive = mine && !mine[7], fire = on && !mode && (mouse.down || mouse.clicked) ? 1 : 0;
+  const on = locked(), mine = cur.pm.get(myId), alive = mine && !mine[7], fire = on && !mode && !wheel.isOpen && (mouse.down || mouse.clicked) ? 1 : 0;
   let k = !on ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) | (keys.KeyS || keys.ArrowDown ? 2 : 0) | (keys.KeyA || keys.ArrowLeft ? 4 : 0) | (keys.KeyD || keys.ArrowRight ? 8 : 0);
   if (on && (keys.ControlLeft || keys.ControlRight || keys.KeyC)) k |= 32; else if ((keys.ShiftLeft || keys.ShiftRight) && k & 1 && !(k & 2) && !fire && !mouse.aim) k |= 16;
   if (on && keys.Space) k |= 64;
@@ -233,17 +252,12 @@ const heard = new Map(); // last shot heard per teammate
 let stance = 0, land = 0, stand = PLAYER.eye, feet = 0; // land = landing dip, stand = eye height above the feet, feet = smoothed foot height
 
 // ---------- HUD ----------
-const buttons = [];
-// the bar shows what you carry; state gives { on, has, note }
-function addButton(key, name, click, state) { const b = document.createElement('button'); b.tabIndex = -1; b.onclick = click; b.innerHTML = `<kbd>${key}</kbd>${name}<small></small>`; $('bars').append(b); buttons.push({ b, state, sm: b.lastChild }); }
-GUNS.forEach((g, i) => addButton(i + 1, g.name, () => pickGun(i), (p) => ({ on: !mode && p[6] === i, has: priv.guns[i], note: priv.guns[i] ? 'owned' : 'none' })));
-{ const d = document.createElement('div'); d.className = 'gap'; $('bars').append(d); }
-for (const k in BUILDS) addButton(BUILDS[k].key, BUILDS[k].name, () => setMode(k), () => ({ on: mode === k, has: priv.stock[k] > 0, note: 'x' + priv.stock[k] }));
-addButton('X', 'Pick up', () => setMode('take'), () => ({ on: mode === 'take', has: true, note: 'building' }));
-addButton('Z', 'Repair', () => setMode('fix'), () => ({ on: mode === 'fix', has: true, note: 'hold click' }));
-{ const d = document.createElement('div'); d.className = 'gap'; $('bars').append(d); }
-NADES.forEach((n, i) => addButton(i + 1 + GUNS.length, n.name, () => pickNade(i), () => ({ on: nade === i, has: priv.nades[i] > 0, note: 'x' + priv.nades[i] })));
-addButton('H', 'Help!', () => send({ t: 'help' }), () => ({ has: true, note: 'shout' }));
+const slot = (to, key, icon) => { const d = document.createElement('div'); d.innerHTML = `${key ? `<kbd>${key}</kbd>` : ''}${icon}<b></b>`; to.append(d); return d; };
+const gunSlots = GUNS.map((g, i) => { const d = slot($('guns'), i + 1, GUN_ICONS[i]); d.lastChild.textContent = g.name; return d; });
+const nadeSlots = NADES.map((n, i) => slot($('nades'), '', NADE_ICONS[i]));
+$('buildicon').innerHTML = BUILD_ICONS.wall + '<b id="stock"></b>';
+const isOn = (el, c, on) => { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
+let cashWas = null, gain = 0, gainAt = -1e9, gunShown = -1; const squad = new Map(); // squad = one row per teammate
 const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 
 // ---------- shop ----------
@@ -251,7 +265,7 @@ const atShop = () => !!cur && cur.ph === 'prep' && !!me && Math.hypot(me.x - SHO
 function openShop() {
   if (shopping || !locked()) return;
   if (!atShop()) { note(cur.ph === 'prep' ? 'Go to the shopkeeper to buy things' : 'The shop opens when the wave is over'); hud(); return; }
-  shopping = true; mode = null; mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
+  shopping = true; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
 }
 function closeShop() {
   if (!shopping) return; shopping = false; $('shop').hidden = true; if (window.ZH.free) return;
@@ -282,27 +296,41 @@ function hud() {
   if (BUILDS[mode] && !priv.stock[mode]) mode = null; // placed the last one
   if (shopping) shopHud(p[8]); $('prompt').hidden = shopping || !atShop();
   ammoShown = priv.ammo; if (p[5] < hpWas) pain = 1; hpWas = p[5];
-  const prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length;
+  const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = GUNS[p[6]], dead = !!p[7];
+  // match
   text($('wave'), cur.ph === 'over' ? 'Generator destroyed' : `Wave ${cur.w}`);
-  text($('sub'), prep ? `Starts in ${cur.tm}s · ready ${ready}/${cur.p.length}` : cur.ph === 'wave' ? `${cur.left} zombies left` : `New game in ${cur.tm}s`);
-  $('core').style.width = (cur.core / CORE.hp) * 100 + '%';
-  text($('cash'), '$' + p[8]); text($('ammo'), priv.rl ? 'Reloading...' : `${GUNS[p[6]].name}  ${priv.ammo} / ${GUNS[p[6]].mag}`);
-  $('hp').firstChild.style.width = p[5] + '%';
-  text($('big'), cur.ph === 'over' ? `You held until wave ${cur.w}` : p[7] ? `Back in ${p[7]}` : '');
-  text($('help'), mode === 'fix' ? 'Stand close to a damaged building, look at it and hold click to repair it. Right click to cancel' : mode === 'take' ? 'Look at an undamaged building and click to pick it up. Right click to cancel' : mode ? `Look at the ground and click to place, ${priv.stock[mode]} left. Right click to cancel` : prep ? 'Buy at the shop now, it closes during the wave. Q, E, F place what you bought. G throws, 6-9 picks what. Press T when ready' : '');
-  for (const x of buttons) { const s = x.state(p); x.b.className = (s.on ? 'on' : '') + (s.has ? '' : ' none'); text(x.sm, s.note); }
-  const t = $('team'); t.textContent = '';
-  for (const q of cur.p) { const r = t.insertRow(); for (const v of [q[1] + (prep && q[10] ? ' ✓' : '') + (voice.isTalking(q[0]) || (q[0] === myId && voice.live) ? ' 🔊' : ''), q[7] ? 'down' : q[5] + ' hp', '$' + q[8], q[9] + ' kills']) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); }
-  const now = performance.now(); feed = feed.filter((f) => now - f.at < 7000);
-  $('feed').innerText = feed.map((f) => f.m).join('\n');
+  text($('sub'), prep ? `Starts in ${cur.tm}s` : cur.ph === 'wave' ? `${cur.left} left` : `New game in ${cur.tm}s`);
+  $('core').style.width = (cur.core / CORE.hp) * 100 + '%'; isOn($('core'), 'low', cur.core < CORE.hp * 0.35);
+  text($('big'), cur.ph === 'over' ? `You held until wave ${cur.w}` : dead ? `Back in ${p[7]}` : '');
+  // me and my squad
+  text($('myname2'), p[1] + (voice.live ? ' 🔊' : '') + (prep && p[10] ? ' ✓' : '')); $('myname2').style.color = View.color(myId); text($('cash'), '$' + p[8]); text($('hpnum'), p[5]); $('hp').firstChild.style.width = p[5] + '%'; isOn($('hp'), 'low', p[5] < 35);
+  for (const q of cur.p) {
+    if (q[0] === myId) continue; let r = squad.get(q[0]); if (!r) { r = document.createElement('div'); r.innerHTML = '<span></span><i class="bar"><i></i></i>'; r.firstChild.style.color = View.color(q[0]); $('squad').append(r); squad.set(q[0], r); }
+    text(r.firstChild, q[1] + (voice.isTalking(q[0]) ? ' 🔊' : '') + (q[7] ? ' (down)' : prep && q[10] ? ' ✓' : '')); r.lastChild.firstChild.style.width = q[5] + '%'; isOn(r, 'down', q[7]);
+  }
+  for (const [id, r] of squad) if (!cur.pm.has(id)) { r.remove(); squad.delete(id); }
+  if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1], q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
+  // weapon and equipment
+  if (gunShown !== p[6]) { if (gunShown >= 0) gunsAt = now; gunShown = p[6]; $('gunicon').innerHTML = GUN_ICONS[p[6]]; }
+  text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), '/ ' + g.mag); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = priv.rl ? (1 - priv.rl / g.reload) * 100 + '%' : '0';
+  isOn($('guns'), 'show', now - gunsAt < 2200); gunSlots.forEach((d, i) => { d.hidden = !priv.guns[i]; isOn(d, 'on', i === p[6]); });
+  if (!priv.nades[nade]) { const i = priv.nades.findIndex((n) => n > 0); if (i >= 0) nade = i; } // out of these: take the next kind
+  nadeSlots.forEach((d, i) => { isOn(d, 'on', i === nade); isOn(d, 'none', !priv.nades[i]); text(d.lastChild, priv.nades[i]); });
+  text($('stock'), Object.values(priv.stock).reduce((a, b) => a + b, 0));
+  // hints
+  const low = !dead && !mode && !priv.rl && priv.ammo <= g.mag * 0.25; $('prompt').hidden = shopping || wheel.isOpen || !(atShop() || low); if (atShop()) { text($('pkey'), 'B'); text($('ptext'), 'Open shop'); } else { text($('pkey'), 'R'); text($('ptext'), 'Reload'); }
+  text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep ? `Buy at the shop now, it closes during the wave. Press T when ready (${ready}/${cur.p.length})` : '');
+  // money earned pops up next to the crosshair, adding up while you keep killing
+  if (cashWas !== null && p[8] > cashWas && !prep) { gain = now - gainAt < 1200 ? gain + p[8] - cashWas : p[8] - cashWas; gainAt = now; text($('gain'), '+$' + gain); } cashWas = p[8]; isOn($('gain'), 'show', now - gainAt < 1200 && !wheel.isOpen);
+  feed = feed.filter((f) => now - f.at < 7000); text($('feed'), feed.map((f) => f.m).join('\n'));
 }
 
 // ---------- radar: whatever way I look is up ----------
-const radar = $('radar').getContext('2d'), rmap = document.createElement('canvas');
+const compass = $('compass').getContext('2d'), radar = $('radar').getContext('2d'), rmap = document.createElement('canvas');
 { rmap.width = W * 8; rmap.height = H * 8; const g = rmap.getContext('2d'); g.fillStyle = '#26301f'; g.fillRect(0, 0, W * 8, H * 8); g.fillStyle = '#3b3a36'; g.fillRect(28 * 8, 0, 32, H * 8); g.fillRect(0, 18 * 8, W * 8, 32); g.fillRect(23 * 8, 16 * 8, 14 * 8, 64);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = S.map[y * W + x]; if (v) { g.fillStyle = ['', '#8b959a', '#7a4a3c', '#3f6a35', '#4fc3ff'][v]; g.fillRect(x * 8, y * 8, 8, 8); } } }
 function drawRadar(s) {
-  const c = radar, R = 180, k = R / 700; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 360, 360); c.save(); c.beginPath(); c.arc(R, R, R, 0, 7); c.clip();
+  const c = radar, R = 180, k = R / 700; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#141a14'; c.fillRect(0, 0, 360, 360); c.save();
   c.translate(R, R); c.rotate(-look.a - Math.PI / 2); c.scale(k, k); c.translate(-s.x, -s.y); c.drawImage(rmap, 0, 0, W * T, H * T);
   c.fillStyle = '#ffb52e'; for (const i of builds.keys()) c.fillRect((i % W) * T + 5, Math.floor(i / W) * T + 5, 30, 30);
   const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
@@ -310,7 +338,9 @@ function drawRadar(s) {
   for (const p of s.players) { const t = (s.now - (helps.get(p.id) ?? -1e9)) / 3000; if (t < 1 && !p.me) { c.strokeStyle = `rgba(255,216,74,${1 - t})`; c.lineWidth = 14; c.beginPath(); c.arc(p.x, p.y, 30 + ((t * 3) % 1) * 130, 0, 7); c.stroke(); } } // someone called for help
   if (cur.ph === 'prep') { const dx = SHOP.x - s.x, dy = SHOP.y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 44, '#1b1204'); dot(s.x + dx * f, s.y + dy * f, 32, '#ffb52e'); } // the shop, kept on the edge when far away
   c.restore();
-  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 13); c.lineTo(R + 9, R + 9); c.lineTo(R - 9, R + 9); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 14); c.lineTo(R + 10, R + 10); c.lineTo(R, R + 5); c.lineTo(R - 10, R + 10); c.fill();
+  const to = (x, y, col, t) => ({ a: Math.atan2(y - s.y, x - s.x), c: col, t }), marks = [to(CORE.x, CORE.y, '#4fc3ff', 'GEN')]; if (cur.ph === 'prep') marks.push(to(SHOP.x, SHOP.y, '#ffb52e', 'SHOP'));
+  for (const p of s.players) if (!p.me && s.now - (helps.get(p.id) ?? -1e9) < 3000) marks.push(to(p.x, p.y, '#ff4a38', 'HELP')); drawCompass(compass, look.a, marks);
 }
 
 // ---------- frame ----------
@@ -343,11 +373,11 @@ function frame(now) {
         const [tx, ty] = aimTile(), x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = BUILDS[mode], has = builds.has(ty * W + tx);
         scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= (mode === 'fix' ? FIX.range : PLAYER.buildRange) && (d ? S.canBuild(tx, ty) && !has && priv.stock[mode] > 0 : has && damaged(builds.get(ty * W + tx)) === (mode === 'fix')) };
       }
-      const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7];
+      const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }
     scene.core = CORE; snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
-    $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
+    $('board').hidden = !keys.Tab; $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
     $('bite').style.opacity = bite; if (bite > 0) $('bite').style.transform = `rotate(${Math.atan2(biteAt[1] - me.y, biteAt[0] - me.x) - look.a}rad)`;
   }
   view.draw(scene);
