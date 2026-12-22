@@ -5,7 +5,7 @@ const S = window.S;
 const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, NADES, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
-try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('join').querySelector('button').disabled = true; }
+try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
 const DELAY = 130; // others are drawn this many ms in the past, so there are always two snapshots to blend
 
 let ws = null, myId = 0, snaps = [], cur = null, offset = null;
@@ -25,26 +25,55 @@ const voice = new Voice(snd, (b) => { if (ws && ws.readyState === 1 && ws.buffer
 // ---------- network ----------
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 $('name').value = store.get('zh-name') || '';
-$('room').value = new URLSearchParams(location.search).get('room') || 'main';
-$('join').onsubmit = (e) => {
-  e.preventDefault(); if (ws) return;
-  const name = $('name').value.trim() || 'Survivor', room = $('room').value.trim() || 'main';
-  store.set('zh-name', name); $('err').textContent = 'Connecting...';
-  const url = new URL('ws', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = '';
+const link = (id) => { const u = new URL(location.href); u.search = id ? '?server=' + id : ''; history.replaceState(null, '', u); }; // the address bar is the invite link
+let leaving = false, listed = [], target = null, invited = new URLSearchParams(location.search).get('server'), listKey = '';
+function connect(hello) { // hello = join or create message
+  if (ws || !view) return;
+  const name = $('name').value.trim() || 'Survivor'; store.set('zh-name', name); $('err').textContent = 'Connecting...'; leaving = false;
+  const url = new URL('ws', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = ''; url.hash = '';
   ws = new WebSocket(url);
-  ws.onopen = () => send({ t: 'join', name, room });
+  ws.onopen = () => send({ ...hello, name });
   ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
     voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = true; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
     $('menu').hidden = false; $('hud').hidden = true;
-    $('err').textContent = ev.code === 4000 ? 'That room is full.' : 'Connection lost. Press Join to get back in.';
+    $('err').textContent = leaving ? '' : ev.code === 4000 ? ev.reason : 'Connection lost. If your server is still listed, you can rejoin it.'; if (leaving) link('');
+    refresh();
   };
   snd.start(); lock();
-};
+}
+
+// ---------- server list ----------
+async function refresh() {
+  if (ws || document.hidden) return;
+  try { listed = await (await fetch('servers')).json(); } catch (e) { $('servers').innerHTML = '<p>Can\'t reach the game. Trying again...</p>'; listKey = ''; return; }
+  if (invited) { const s = listed.find((x) => x.id === invited); invited = null; if (s) ask(s); else { $('err').textContent = 'The server in your link is no longer running.'; link(''); } }
+  listed.sort((a, b) => (a.players >= a.max) - (b.players >= b.max) || b.players - a.players || a.name.localeCompare(b.name));
+  const key = JSON.stringify(listed); if (key === listKey) return; listKey = key; // unchanged: keep focus and scroll
+  const box = $('servers'), focus = document.activeElement && document.activeElement.dataset.id; box.textContent = '';
+  if (!listed.length) { const p = document.createElement('p'); p.textContent = 'No servers running. Create one and invite your friends.'; box.append(p); }
+  for (const s of listed) {
+    const b = document.createElement('button'), cell = (tag, t, c) => { const e = document.createElement(tag); e.textContent = t; if (c) e.className = c; b.append(e); }; b.type = 'button'; b.dataset.id = s.id; b.disabled = s.players >= s.max;
+    cell('b', s.name); cell('span', s.locked ? 'Private' : 'Public', s.locked ? 'pin' : ''); cell('span', `${s.players}/${s.max} players`); cell('span', 'Wave ' + s.wave);
+    b.onclick = () => (s.locked ? ask(s) : connect({ t: 'join', id: s.id })); box.append(b); if (focus === s.id) b.focus();
+  }
+}
+function ask(s) { target = s; $('entername').textContent = s.name; $('askname').hidden = !!$('name').value.trim(); $('myname').value = ''; $('askpin').hidden = !s.locked; $('pin').required = s.locked; $('pin').value = ''; $('enter').showModal(); }
+$('enter').querySelector('form').onsubmit = () => { if (!$('askname').hidden) $('name').value = $('myname').value; connect({ t: 'join', id: target.id, pin: $('pin').value }); };
+const isPrivate = () => $('create').querySelector('[name=vis]:checked').value === 'private';
+for (const r of $('create').querySelectorAll('[name=vis]')) r.onchange = () => { $('newpin').hidden = !isPrivate(); $('setpin').required = isPrivate(); if (isPrivate()) $('setpin').focus(); };
+$('new').onclick = () => { $('title').value = `${$('name').value.trim() || 'Survivor'}'s server`; $('create').showModal(); $('title').select(); };
+$('create').querySelector('form').onsubmit = () => connect({ t: 'create', title: $('title').value, pin: isPrivate() ? $('setpin').value : '' });
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+for (const i of document.querySelectorAll('.pinbox')) i.oninput = () => { i.value = i.value.replace(/\D/g, ''); };
+$('leave').onclick = () => { leaving = true; if (ws) ws.close(); };
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 3000);
+
 function onMessage(m) {
   if (m.t === 'hi') {
     myId = m.id; $('menu').hidden = true; $('hud').hidden = false; $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
-    const u = new URL(location.href); u.searchParams.set('room', m.room); history.replaceState(null, '', u); // the address bar is now the invite link
+    link(m.server); $('info').textContent = `Server: ${m.title}` + (m.pin ? `, PIN ${m.pin}` : '') + '. Copy the address bar to invite friends.';
     return;
   }
   if (m.t !== 's') return;
@@ -273,3 +302,4 @@ function frame(now) {
 }
 window.ZH = { view, snd, voice, look, free: false, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; } }; // for poking around in the console; free = play without mouse lock (tests)
 if (view) requestAnimationFrame(frame);
+refresh();

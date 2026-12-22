@@ -1,7 +1,9 @@
-// ZombieHold server: static files + WebSocket rooms. Game logic lives in sim.js.
+// ZombieHold server: static files, the server list and the games players create (one Room each). Game logic lives in sim.js.
 'use strict';
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
+const net = require('net');
 const path = require('path');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
@@ -9,12 +11,14 @@ const { Room } = require('./sim.js');
 const { VOICE } = require('./js/shared.js');
 
 const PORT = +process.env.PORT || 8095;
-const MAX_PLAYERS = 8, MAX_ROOMS = 30;
+const MAX_PLAYERS = 8, MAX_ROOMS = 30, KEEP_EMPTY = 45000; // an empty server waits this long (ms), so a page reload doesn't end the game
+const PER_IP = { servers: 2, connections: 20 }; // active servers created / open connections (friends in one house share an IP)
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg' };
 const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/models.js', 'js/sound.js', 'js/voice.js', 'js/mic.js', 'lib/three.min.js']; // only these are served
 
 const server = http.createServer((req, res) => {
   const rel = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';
+  if (rel === 'servers') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(list())); return; }
   if (!FILES.includes(rel) && !/^sounds\/\w+\.mp3$/.test(rel)) { res.writeHead(404).end('not found'); return; }
   fs.readFile(path.join(__dirname, rel), (err, data) => {
     if (err) { res.writeHead(404).end('not found'); return; }
@@ -24,7 +28,45 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const rooms = new Map();
+const rooms = new Map(); // id -> Room, plus: title, pin ('' = public), ip of whoever created it, emptyAt
+const list = () => [...rooms.values()].map((r) => ({ id: r.name, name: r.title, players: r.players.size, max: MAX_PLAYERS, wave: r.wave, locked: !!r.pin }));
+
+// ---------- limits per IP ----------
+// Behind a reverse proxy every connection comes from the proxy, which adds the visitor's address at the end of X-Forwarded-For.
+// The header is only believed when the connection comes from this machine or a private network. IPv6 users own a whole /64, so that counts as one.
+function ipOf(req) {
+  const clean = (a) => a.trim().replace(/^::ffff:(?=\d+\.)/i, ''); let ip = clean(req.socket.remoteAddress || '');
+  const via = String(req.headers['x-forwarded-for'] || '').split(',').pop(); if (via.trim() && net.isIP(clean(via)) && PRIVATE.check(ip, net.isIPv6(ip) ? 'ipv6' : 'ipv4')) ip = clean(via);
+  if (!net.isIPv6(ip)) return ip;
+  const [a, b] = ip.split('::'), left = a ? a.split(':') : [], right = b ? b.split(':') : []; if (b !== undefined) while (left.length + right.length < 8) left.push('0');
+  return [...left, ...right].slice(0, 4).map((h) => parseInt(h, 16).toString(16)).join(':') + '::/64';
+}
+const PRIVATE = new net.BlockList(); for (const [a, n] of [['127.0.0.0', 8], ['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16]]) PRIVATE.addSubnet(a, n, 'ipv4'); PRIVATE.addAddress('::1', 'ipv6'); PRIVATE.addSubnet('fc00::', 7, 'ipv6');
+// at most n events per ms for each key
+function limiter(n, ms) {
+  const seen = new Map(), recent = (k) => (seen.get(k) || []).filter((t) => Date.now() - t < ms);
+  setInterval(() => { for (const k of seen.keys()) if (!recent(k).length) seen.delete(k); }, 60000).unref();
+  return { full: (k) => recent(k).length >= n, add: (k) => { seen.set(k, [...recent(k), Date.now()]); } };
+}
+const creates = limiter(6, 10 * 60000), wrongPins = limiter(5, 60000), online = new Map(); // online = open connections per IP
+
+// Finds or creates the server someone asked for. Returns a Room, or the reason why not.
+function enter(m, ip) {
+  if (m.t === 'join') {
+    const r = rooms.get(m.id); if (!r) return 'That server is no longer running.';
+    if (r.pin) {
+      if (wrongPins.full(ip)) return 'Too many wrong PINs. Wait a minute and try again.';
+      if (m.pin !== r.pin) { wrongPins.add(ip); return 'Wrong PIN.'; }
+    }
+    return r.players.size >= MAX_PLAYERS ? 'That server is full.' : r;
+  }
+  const pin = m.pin === undefined || m.pin === '' ? '' : m.pin; if (typeof pin !== 'string' || (pin && !/^\d{4}$/.test(pin))) return 'The PIN must be 4 digits.';
+  if (creates.full(ip)) return 'You are creating servers too quickly. Try again in a few minutes.';
+  const mine = [...rooms.values()].filter((r) => r.ip === ip);
+  if (mine.length >= PER_IP.servers) { const old = mine.find((r) => !r.players.size); if (!old) return `You already have ${PER_IP.servers} active servers.`; rooms.delete(old.name); } // replace one nobody is in
+  if (rooms.size >= MAX_ROOMS) return 'All server slots are taken. Join one from the list.';
+  creates.add(ip); const r = new Room(crypto.randomBytes(5).toString('hex')); r.title = str(m.title, 28) || 'ZombieHold server'; r.pin = pin; r.ip = ip; rooms.set(r.name, r); return r;
+}
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n) : '');
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 });
 // Voice packets are passed on as they are, only to players close enough to hear them.
@@ -38,8 +80,11 @@ function voice(room, me, raw) {
     p.ws.send(out);
   }
 }
-wss.on('connection', (ws) => {
-  let room = null, me = null;
+wss.on('connection', (ws, req) => {
+  let room = null, me = null; const ip = ipOf(req), open = (online.get(ip) || 0) + 1; online.set(ip, open);
+  ws.on('close', () => { const n = online.get(ip) - 1; if (n) online.set(ip, n); else online.delete(ip); });
+  if (open > PER_IP.connections) { ws.on('error', () => {}); ws.close(4000, 'Too many connections from your network.'); return; }
+  setTimeout(() => { if (!me) ws.terminate(); }, 10000).unref(); // connected but never joined
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
@@ -48,24 +93,23 @@ wss.on('connection', (ws) => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
     if (me) { room.message(me, m); return; }
-    if (m.t !== 'join') return;
-    const key = str(m.room, 20).toLowerCase() || 'main';
-    room = rooms.get(key);
-    if (room ? room.players.size >= MAX_PLAYERS : rooms.size >= MAX_ROOMS) { ws.close(4000, 'full'); return; }
-    if (!room) rooms.set(key, (room = new Room(key)));
+    if ((m.t !== 'join' && m.t !== 'create') || ws.readyState !== 1) return;
+    const got = enter(m, ip); if (typeof got === 'string') { ws.close(4000, got); return; }
+    room = got; room.emptyAt = 0;
     // the building list is only sent when it changes, so never drop a snapshot: cut off hopelessly slow clients instead
     me = room.join(str(m.name, 14) || 'Survivor', (s) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > 1e6) ws.terminate(); else ws.send(s); });
-    me.ws = ws; ws.send(JSON.stringify({ t: 'hi', id: me.id, room: key }));
+    me.ws = ws; ws.send(JSON.stringify({ t: 'hi', id: me.id, server: room.name, title: room.title, pin: room.pin }));
   });
-  ws.on('close', () => { if (!me) return; room.leave(me); if (!room.players.size) rooms.delete(room.name); }); // empty room = game over
+  ws.on('close', () => { if (!me) return; room.leave(me); if (!room.players.size) room.emptyAt = Date.now(); });
 });
+setInterval(() => { for (const r of rooms.values()) if (r.emptyAt && Date.now() - r.emptyAt > KEEP_EMPTY) rooms.delete(r.name); }, 2000);
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000);
 
 // fixed 30 Hz loop that catches up after hiccups
 const STEP = 1000 / 30; let next = performance.now();
 setInterval(() => {
   const now = performance.now(); if (now - next > 250) next = now;
-  while (next <= now) { next += STEP; for (const r of rooms.values()) try { r.step(); } catch (e) { console.error(`room ${r.name}:`, e); } }
+  while (next <= now) { next += STEP; for (const r of rooms.values()) if (r.players.size) try { r.step(); } catch (e) { console.error(`room ${r.name}:`, e); } }
 }, 8);
 
 server.listen(PORT, () => console.log(`ZombieHold on http://localhost:${PORT}`));

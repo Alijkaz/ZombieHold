@@ -6,7 +6,9 @@ Online co-op first-person zombie shooter + tower defense. Keep the generator ali
     npm start                     # http://localhost:8095
     docker compose up -d --build  # or with Docker
 
-Set `PORT` to use another port. Friends join by typing the same room name, or by opening `/?room=name`.
+Set `PORT` to use another port. Players pick a server from the list or create one, public or private with a 4-digit PIN. While you play, the address bar is an invite link.
+
+Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minutes, 5 wrong PINs per minute, 20 connections. An empty server closes after 45 seconds. Behind a reverse proxy the visitor's IP is read from `X-Forwarded-For`; in that case don't expose the game's own port to the internet, or the limits can be dodged.
 
 - `sim.js`: game logic (server-authoritative, 30 Hz)
 - `js/shared.js`: balance numbers, map and movement, used by server and client
@@ -15,4 +17,4 @@ Set `PORT` to use another port. Friends join by typing the same room name, or by
 - `js/sound.js`: audio engine; the recordings are in `sounds/` (CC0, see `sounds/CREDITS.md`)
 - `js/gun.js`: the gun in your hands and its animations
 - `js/view.js`: the 3D scene (Three.js, bundled in `lib/`)
-- `server.js`: static files and WebSocket rooms
+- `server.js`: static files, server list, limits and WebSockets
