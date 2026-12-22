@@ -28,10 +28,11 @@
   };
   // h = height. Hits above HEAD * h are headshots
   const HEAD = 0.74, HEADSHOT = 2;
+  // hunt = chance that one goes for the nearest turret or cannon instead of the generator
   const ZOMBIES = [
-    { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, cash: 10 },
-    { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, cash: 12 },
-    { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, cash: 50 },
+    { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, cash: 10, hunt: 0.25 },
+    { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, cash: 12, hunt: 0.25 },
+    { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, cash: 50, hunt: 0.5 },
   ];
 
   // ---- map: [x, y, w, h] in tiles ----

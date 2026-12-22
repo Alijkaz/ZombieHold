@@ -23,7 +23,7 @@ class Room {
     this.phase = 'prep'; this.wave = 1; this.timer = PREP; this.core = CORE.hp;
     this.zombies = []; this.queue = []; this.spawnCd = 0;
     this.builds = new Map(); this.buildsDirty = true; this.events = [];
-    this.flow = new Int32Array(W * H); this.reflow();
+    this.flow = new Int32Array(W * H); this.huntFlow = new Int32Array(W * H); this.reflow();
     for (const p of this.players.values()) this.freshPlayer(p);
   }
   freshPlayer(p) {
@@ -78,13 +78,18 @@ class Room {
     this.builds.delete(b.i); this.reflow();
   }
 
-  // Cost-to-core for every tile. Buildings are passable at a high cost: zombies take a reasonable detour,
-  // but if you wall everything off they go straight for the barricade and chew through.
+  // Two maps: the way to the generator, and the way to the nearest turret or cannon (for hunters).
   reflow() {
     this.buildsDirty = true;
-    const f = this.flow.fill(1e9), buckets = [];
+    const guns = [...this.builds.values()].filter((b) => BUILDS[b.k].range).map((b) => b.i); this.hasGuns = guns.length > 0;
+    this.fillFlow(this.flow, CORE.tiles.map(([x, y]) => y * W + x)); if (this.hasGuns) this.fillFlow(this.huntFlow, guns);
+  }
+  // Cost to the closest of the target tiles, for every tile. Buildings are passable at a high cost: zombies take a reasonable detour,
+  // but if you wall everything off they go straight for the barricade and chew through.
+  fillFlow(f, targets) {
+    f.fill(1e9); const buckets = [];
     const put = (i, c) => { if (c < f[i]) { f[i] = c; (buckets[c] = buckets[c] || []).push(i); } };
-    for (const [x, y] of CORE.tiles) put(y * W + x, 0);
+    for (const i of targets) put(i, 0);
     for (let c = 0; c < buckets.length; c++) for (const i of buckets[c] || []) {
       if (f[i] !== c) continue;
       const x = i % W, y = (i / W) | 0;
@@ -112,7 +117,7 @@ class Room {
   }
   spawnZombie(type) {
     const d = ZOMBIES[type], g = GATES[(Math.random() * GATES.length) | 0];
-    const z = { id: this.nextId++, type, r: d.r, x: (g.x + 0.5 + Math.random() * (g.w - 1)) * T, y: (g.y + 0.5 + Math.random() * (g.h - 1)) * T, cd: 0.5, speed: d.speed * (0.85 + Math.random() * 0.3) };
+    const z = { id: this.nextId++, type, r: d.r, x: (g.x + 0.5 + Math.random() * (g.w - 1)) * T, y: (g.y + 0.5 + Math.random() * (g.h - 1)) * T, cd: 0.5, hunt: Math.random() < d.hunt, speed: d.speed * (0.85 + Math.random() * 0.3) };
     z.hp = z.max = d.hp * 1.12 ** (this.wave - 1); this.zombies.push(z);
   }
 
@@ -228,22 +233,22 @@ class Room {
       let target = null, best = 130; // players that get close pull aggro
       for (const p of this.players.values()) { const d = dist(p, z); if (!p.dead && d < best && (!p.low || d < 70) && canSee(z, p)) { best = d; target = p; } }
       if (target && best < z.r + PLAYER.r + 5) { if (bite()) { this.hurtPlayer(target, def.dmg); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; }
-      const dc = dist(z, CORE);
-      if (dc < CORE.r + z.r + 8) { if (bite()) { this.core -= def.dmg; this.events.push(['core']); } continue; }
+      const dc = dist(z, CORE), hunting = z.hunt && this.hasGuns, flow = hunting ? this.huntFlow : this.flow; // no turrets (left)? back to the generator
+      if (!hunting && dc < CORE.r + z.r + 8) { if (bite()) { this.core -= def.dmg; this.events.push(['core']); } continue; }
       let gx = CORE.x, gy = CORE.y;
       if (target) { gx = target.x; gy = target.y; }
-      else if (dc > 90) {
+      else if (hunting || dc > 90) {
         const x = Math.floor(z.x / T), y = Math.floor(z.y / T); let low = 1e9;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           if ((!dx && !dy) || !this.stepOk(x, y, dx, dy)) continue;
-          const c = this.flow[(y + dy) * W + x + dx] + (dx && dy ? 14 : 10); // flow already includes the cost of a building on that tile
+          const c = flow[(y + dy) * W + x + dx] + (dx && dy ? 14 : 10); // flow already includes the cost of a building on that tile
           if (c < low) { low = c; gx = (x + dx + 0.5) * T; gy = (y + dy + 0.5) * T; }
         }
       }
       const d = Math.hypot(gx - z.x, gy - z.y) || 1, ux = (gx - z.x) / d, uy = (gy - z.y) / d;
       const b = this.builds.get(Math.floor((z.y + uy * (z.r + 5)) / T) * W + Math.floor((z.x + ux * (z.r + 5)) / T));
       if (b) {
-        if (bite()) { b.hp -= def.dmg; this.buildsDirty = true; if (b.hp <= 0) { this.builds.delete(b.i); this.reflow(); this.events.push(['boom', b.x, b.y, 24]); } }
+        if (bite()) { b.hp -= def.dmg; this.buildsDirty = true; if (b.hp <= 0) { this.builds.delete(b.i); this.reflow(); const gun = BUILDS[b.k].range; this.events.push(['boom', b.x, b.y, gun ? 50 : 24]); if (gun) this.say(`${BUILDS[b.k].name} destroyed!`); } }
         continue;
       }
       z.x += ux * z.speed * DT; z.y += uy * z.speed * DT;
