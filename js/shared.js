@@ -1,0 +1,78 @@
+// Balance numbers, map and movement. Loaded by BOTH the server (require) and the browser (window.S),
+// so client-side prediction always matches what the server does.
+(function (root, make) { if (typeof module === 'object') module.exports = make(); else root.S = make(); })(this, function () {
+  'use strict';
+  const T = 40, W = 60, H = 40;            // tile size (px), map size (tiles)
+  const DT = 1 / 30;                       // one simulation / input step
+  const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, cash: 200, buildRange: 260 };
+  const CORE = { x: 30 * T, y: 20 * T, r: 42, hp: 1000, tiles: [[29, 19], [30, 19], [29, 20], [30, 20]] };
+
+  // key = number key. rate = shots/s, spread = radians, pierce = extra zombies a bullet goes through
+  const GUNS = [
+    { name: 'Pistol', cost: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 520, spread: 0.03, pellets: 1, pierce: 0 },
+    { name: 'SMG', cost: 300, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 480, spread: 0.09, pellets: 1, pierce: 0 },
+    { name: 'Shotgun', cost: 450, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 330, spread: 0.24, pellets: 8, pierce: 1 },
+    { name: 'Rifle', cost: 900, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 700, spread: 0.03, pellets: 1, pierce: 2 },
+    { name: 'Minigun', cost: 2200, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 560, spread: 0.1, pellets: 1, pierce: 1 },
+  ];
+  // solid = blocks players (zombies are always blocked, and chew through)
+  const BUILDS = {
+    wall: { name: 'Barricade', key: 'Q', cost: 25, hp: 250, solid: false },
+    gun: { name: 'Turret', key: 'E', cost: 150, hp: 200, solid: true, range: 230, dmg: 11, rate: 4 },
+    cannon: { name: 'Cannon', key: 'F', cost: 350, hp: 250, solid: true, range: 300, dmg: 70, rate: 0.6, splash: 75 },
+  };
+  const ZOMBIES = [
+    { name: 'walker', r: 14, hp: 60, speed: 55, dmg: 10, cash: 10 },
+    { name: 'runner', r: 12, hp: 40, speed: 115, dmg: 8, cash: 12 },
+    { name: 'brute', r: 18, hp: 350, speed: 38, dmg: 35, cash: 50 },
+  ];
+
+  // ---- map: [x, y, w, h] in tiles ----
+  const HOUSES = [[12, 8, 8, 5], [40, 8, 8, 5], [12, 27, 8, 5], [40, 27, 8, 5]];
+  const WALLS = [
+    [22, 15, 3, 1], [22, 16, 1, 2], [35, 15, 3, 1], [37, 16, 1, 2], [22, 24, 3, 1], [22, 22, 1, 2], [35, 24, 3, 1], [37, 22, 1, 2],
+    [27, 7, 6, 1], [27, 32, 6, 1], [9, 18, 1, 4], [50, 18, 1, 4],
+  ];
+  const TREES = [[5, 5], [7, 12], [24, 4], [36, 5], [53, 6], [55, 13], [4, 30], [8, 35], [23, 36], [37, 35], [52, 34], [55, 27], [16, 16], [43, 16], [16, 23], [44, 23], [25, 11], [34, 11], [25, 28], [34, 29]];
+  const GATES = [ // entrances; opened one by one as the waves go up
+    { name: 'NORTH', x: 28, y: 0, w: 4, h: 1 }, { name: 'SOUTH', x: 28, y: H - 1, w: 4, h: 1 },
+    { name: 'WEST', x: 0, y: 18, w: 1, h: 4 }, { name: 'EAST', x: W - 1, y: 18, w: 1, h: 4 },
+  ];
+  const map = new Uint8Array(W * H); // 0 ground, 1 wall, 2 house, 3 tree, 4 core
+  const fill = (x, y, w, h, v) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) map[j * W + i] = v; };
+  fill(0, 0, W, 1, 1); fill(0, H - 1, W, 1, 1); fill(0, 0, 1, H, 1); fill(W - 1, 0, 1, H, 1);
+  for (const g of GATES) fill(g.x, g.y, g.w, g.h, 0);
+  for (const r of HOUSES) fill(...r, 2);
+  for (const r of WALLS) fill(...r, 1);
+  for (const [x, y] of TREES) map[y * W + x] = 3;
+  for (const [x, y] of CORE.tiles) map[y * W + x] = 4;
+
+  const mapSolid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || map[ty * W + tx] !== 0;
+  const nearGate = (tx, ty) => GATES.some((g) => tx > g.x - 5 && tx < g.x + g.w + 4 && ty > g.y - 5 && ty < g.y + g.h + 4);
+  const canBuild = (tx, ty) => !mapSolid(tx, ty) && !nearGate(tx, ty);
+
+  // push a circle out of every solid tile it overlaps
+  function collide(o, r, solid) {
+    for (let pass = 0; pass < 2; pass++) {
+      const x0 = Math.floor((o.x - r) / T), x1 = Math.floor((o.x + r) / T), y0 = Math.floor((o.y - r) / T), y1 = Math.floor((o.y + r) / T);
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+        if (!solid(tx, ty)) continue;
+        const L = tx * T, U = ty * T, cx = Math.max(L, Math.min(o.x, L + T)), cy = Math.max(U, Math.min(o.y, U + T));
+        const dx = o.x - cx, dy = o.y - cy, d = Math.hypot(dx, dy);
+        if (d >= r) continue;
+        if (d > 0) { o.x = cx + (dx / d) * r; o.y = cy + (dy / d) * r; continue; }
+        const l = o.x - L, ri = L + T - o.x, u = o.y - U, dn = U + T - o.y, m = Math.min(l, ri, u, dn); // centre inside the tile
+        if (m === l) o.x = L - r; else if (m === ri) o.x = L + T + r; else if (m === u) o.y = U - r; else o.y = U + T + r;
+      }
+    }
+    o.x = Math.max(r, Math.min(W * T - r, o.x)); o.y = Math.max(r, Math.min(H * T - r, o.y));
+  }
+  // keys bitmask: 1 up, 2 down, 4 left, 8 right
+  function movePlayer(p, keys, solid) {
+    let dx = (keys & 8 ? 1 : 0) - (keys & 4 ? 1 : 0), dy = (keys & 2 ? 1 : 0) - (keys & 1 ? 1 : 0);
+    if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+    p.x += dx * PLAYER.speed * DT; p.y += dy * PLAYER.speed * DT;
+    collide(p, PLAYER.r, solid);
+  }
+  return { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+});

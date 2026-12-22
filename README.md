@@ -1,0 +1,14 @@
+# ZombieHold
+
+Online co-op top-down zombie shooter + tower defense. Keep the generator alive.
+
+    npm install
+    npm start                     # http://localhost:8095
+    docker compose up -d --build  # or with Docker
+
+Set `PORT` to use another port. Friends join by typing the same room name, or by opening `/?room=name`.
+
+- `sim.js`: game logic (server-authoritative, 30 Hz)
+- `js/shared.js`: balance numbers, map and movement, used by server and client
+- `js/client.js`: rendering, input and prediction
+- `server.js`: static files and WebSocket rooms

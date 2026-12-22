@@ -1,0 +1,9 @@
+{
+  "name": "zombiehold",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ZombieHold: online co-op top-down zombie shooter + tower defense",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}

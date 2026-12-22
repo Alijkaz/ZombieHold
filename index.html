@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZombieHold</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--acc:#ffb52e;--red:#e2412f;--panel:rgba(14,17,15,.85)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#101411;color:#eef0e8;font:15px/1.4 system-ui,sans-serif;user-select:none}
+canvas{position:fixed;inset:0;display:block;cursor:crosshair}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+#menu{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.7);z-index:5}
+#menu form{width:min(380px,92vw);background:var(--panel);padding:26px;border-radius:12px;display:grid;gap:12px}
+#menu h1{margin:0;font-size:42px;line-height:1;color:var(--acc);font-weight:900}
+#menu p{margin:0;color:#b9c0b4}
+#menu label{display:grid;gap:4px;font-size:13px;color:#b9c0b4}
+#menu input{padding:10px 12px;border-radius:8px;border:1px solid #475047;background:#0c0f0d;font-size:16px;color:#fff}
+#menu button{padding:12px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:18px;cursor:pointer}
+#err{color:#ff8a7a!important}
+#hud{pointer-events:none;position:fixed;inset:0}
+#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);text-align:center;background:var(--panel);padding:8px 18px;border-radius:10px;min-width:300px}
+#top b{font-size:20px}
+.bar{height:10px;background:#2b312c;border-radius:5px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:#4fc3ff}
+#team{position:absolute;top:12px;left:12px;background:var(--panel);padding:8px 12px;border-radius:10px;font-size:14px}
+#team td{padding:1px 6px}
+#feed{position:absolute;top:12px;right:12px;text-align:right;text-shadow:0 1px 3px #000}
+#me{position:absolute;left:12px;bottom:12px;width:210px;background:var(--panel);padding:10px 14px;border-radius:10px}
+#cash{font-size:24px;font-weight:800;color:var(--acc)}#hp i{background:var(--red)}
+#bars{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto}
+#bars button{width:78px;padding:6px 2px;border:2px solid #39413a;border-radius:8px;background:var(--panel);cursor:pointer;font-size:13px;line-height:1.3}
+#bars button.on{border-color:var(--acc)}#bars button.poor{opacity:.45}
+#bars kbd{display:block;font:700 12px system-ui;color:var(--acc)}#bars small{display:block;color:#b9c0b4}
+#bars .gap{width:14px}
+#help{position:absolute;bottom:88px;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #000;color:#d5dacf;font-size:14px}
+#big{position:absolute;top:30%;width:100%;text-align:center;font-size:42px;font-weight:900;text-shadow:0 3px 10px #000}
+@media(max-width:1180px){#me{bottom:120px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <table id="team"></table>
+  <div id="top"><b id="wave"></b><div id="sub"></div><div class="bar"><i id="core"></i></div></div>
+  <div id="feed"></div>
+  <div id="big"></div>
+  <div id="me"><div id="cash"></div><div id="ammo"></div><div class="bar" id="hp"><i></i></div></div>
+  <div id="help"></div>
+  <div id="bars"></div>
+</div>
+<div id="menu"><form id="join">
+  <h1>ZOMBIEHOLD</h1>
+  <p>Keep the generator alive. Shoot, build, survive the next wave.</p>
+  <label>Name<input id="name" maxlength="14" autocomplete="off"></label>
+  <label>Room (friends type the same one)<input id="room" maxlength="20" autocomplete="off"></label>
+  <button>Join</button>
+  <p id="err"></p>
+</form></div>
+<script src="js/shared.js"></script>
+<script src="js/client.js"></script>
+</body>
+</html>
