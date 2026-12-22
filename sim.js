@@ -6,11 +6,11 @@ const PREP = 25, OVER = 10, MAX_ALIVE = 220;
 const r1 = (v) => Math.round(v * 10) / 10;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-// distance along a ray until a map wall (the core doesn't block shots)
-function rayWall(x, y, dx, dy, max) {
+// distance along a ray until a map wall (the core only blocks players' shots, never turrets)
+function rayWall(x, y, dx, dy, max, core) {
   for (let d = 0; d < max; d += 8) {
     const tx = Math.floor((x + dx * d) / T), ty = Math.floor((y + dy * d) / T);
-    if (S.mapSolid(tx, ty) && S.map[ty * W + tx] !== 4) return d;
+    if (S.mapSolid(tx, ty) && (core || S.map[ty * W + tx] !== 4)) return d;
   }
   return max;
 }
@@ -35,7 +35,7 @@ class Room {
   solidP = (tx, ty) => { if (S.mapSolid(tx, ty)) return true; const b = this.builds.get(ty * W + tx); return !!b && BUILDS[b.k].solid; };
 
   join(name, send) {
-    const p = { id: this.nextId++, name, send, a: 0, fire: false, inputs: [], budget: 5, seq: 0 };
+    const p = { id: this.nextId++, name, send, a: 0, v: 0, rt: 0, fire: false, inputs: [], budget: 5, seq: 0 };
     this.freshPlayer(p); this.players.set(p.id, p); this.buildsDirty = true;
     this.say(`${name} joined`); return p;
   }
@@ -45,7 +45,7 @@ class Room {
   // ---- messages from a client (already parsed, NOT trusted) ----
   message(p, m) {
     if (m.t === 'i') { // movement/aim input, one per client step
-      if (!Number.isInteger(m.s) || !Number.isInteger(m.k) || !Number.isFinite(m.a)) return;
+      if (!Number.isInteger(m.s) || !Number.isInteger(m.k) || !Number.isFinite(m.a) || !Number.isFinite(m.v) || !Number.isFinite(m.rt)) return;
       p.inputs.push(m); if (p.inputs.length > 20) p.inputs.shift();
     } else if (m.t === 'gun') { // switch, or buy if not owned
       const g = GUNS[m.i]; if (!g || p.dead) return;
@@ -53,6 +53,7 @@ class Room {
       if (p.gun !== m.i) { p.gun = m.i; p.reload = 0; p.cd = 0.2; }
     } else if (m.t === 'reload') { if (!p.dead && !p.reload && p.ammo[p.gun] < GUNS[p.gun].mag) p.reload = GUNS[p.gun].reload; }
     else if (m.t === 'ready') { if (this.phase === 'prep') p.ready = !p.ready; }
+    else if (m.t === 'help') { if (this.time - (p.helped ?? -1e9) > 2000) { p.helped = this.time; this.events.push(['help', p.id]); } } // works while down too
     else if (m.t === 'build') this.build(p, m.k, m.x, m.y);
     else if (m.t === 'sell') this.sell(p, m.x, m.y);
   }
@@ -147,8 +148,8 @@ class Room {
     p.budget = Math.min(12, p.budget + 1);
     let fire = p.fire;
     while (p.inputs.length && p.budget >= 1) {
-      const m = p.inputs.shift(); p.budget--; p.seq = m.s; p.a = m.a; p.fire = !!m.f; fire = fire || p.fire; p.seen = this.time;
-      if (!p.dead) S.movePlayer(p, m.k, this.solidP);
+      const m = p.inputs.shift(); p.budget--; p.seq = m.s; p.a = m.a; p.v = Math.max(-1.5, Math.min(1.5, m.v)); p.rt = m.rt; p.low = !!(m.k & 32); p.fire = !!m.f; fire = fire || p.fire; p.seen = this.time;
+      if (!p.dead) S.movePlayer(p, m.f ? m.k & ~16 : m.k, m.a, this.solidP);
     }
     if (this.time - (p.seen || 0) > 500) p.fire = fire = false; // tab hidden / lagging out: stop shooting
     if (p.dead) { p.dead -= DT; if (p.dead <= 0) this.spawnPlayer(p); return; }
@@ -160,26 +161,54 @@ class Room {
     if (p.cd > 0) return;
     if (p.ammo[p.gun] <= 0) { p.reload = g.reload; return; }
     p.cd += 1 / g.rate; p.ammo[p.gun]--; // += keeps odd fire rates accurate on a 30 Hz tick
-    for (let i = 0; i < g.pellets; i++) this.shoot(p, p.a + (Math.random() * 2 - 1) * g.spread, g, p.id, 'p' + p.id);
+    const under = this.builds.get(Math.floor(p.y / T) * W + Math.floor(p.x / T)), eye = (p.low ? PLAYER.crouchEye : PLAYER.eye) + (under ? PLAYER.step : 0);
+    let best = null; // one hit marker per trigger pull, however many pellets land
+    for (let i = 0; i < g.pellets; i++) {
+      const t = Math.random() * 6.28, r = Math.sqrt(Math.random()) * g.spread * (p.low ? 0.5 : 1); // round spread cone
+      const h = this.shoot(p, p.a + Math.cos(t) * r, g, p.id, 'p' + p.id, { v: p.v + Math.sin(t) * r, eye, rt: p.rt });
+      if (h && (!best || h[4] + h[5] > best[4] + best[5])) best = h;
+    }
+    if (best) this.events.push(best);
     if (p.ammo[p.gun] <= 0) p.reload = g.reload;
   }
-  shoot(from, a, g, owner, src) {
-    const dx = Math.cos(a), dy = Math.sin(a); let end = rayWall(from.x, from.y, dx, dy, g.range);
+  // Where a zombie was at server time t: players aim at what they see, which is a little in the past.
+  zombieAt(z, t) {
+    const h = z.hist; if (!h || !h.length || t >= this.time) return z;
+    for (let i = h.length - 1; i > 0; i--) if (h[i - 1][0] <= t) { const a = h[i - 1], b = h[i], q = Math.min(1, (t - a[0]) / (b[0] - a[0] || 1)); return { x: a[1] + (b[1] - a[1]) * q, y: a[2] + (b[2] - a[2]) * q }; }
+    return { x: h[0][1], y: h[0][2] };
+  }
+  // aim = { v: pitch, eye: height, rt: time the shooter was seeing } for players; turrets shoot flat and always hit.
+  // Returns a hit event for the first zombie hit, or null.
+  shoot(from, a, g, owner, src, aim) {
+    const dx = Math.cos(a), dy = Math.sin(a), slope = aim ? Math.tan(aim.v) : 0, h0 = aim ? aim.eye : 32;
+    let end = rayWall(from.x, from.y, dx, dy, g.range, !!aim); if (slope < 0) end = Math.min(end, h0 / -slope); // stops in the ground
     const hits = [];
     for (const z of this.zombies) {
       if (z.hp <= 0) continue;
-      const rx = z.x - from.x, ry = z.y - from.y, along = rx * dx + ry * dy;
-      if (along > -z.r && along < end + z.r && Math.abs(rx * dy - ry * dx) < z.r + 4) hits.push([along, z]); // +4 = forgiving, hides lag
+      const at = aim ? this.zombieAt(z, Math.max(this.time - 450, aim.rt)) : z, rx = at.x - from.x, ry = at.y - from.y, along = rx * dx + ry * dy, off = Math.abs(rx * dy - ry * dx), r = z.r + (aim ? 0 : 4);
+      if (along < 0 || along > end + z.r || off >= r) continue;
+      let head = false;
+      if (aim) { // does the bullet pass through the body between entering and leaving its circle?
+        const half = Math.sqrt(r * r - off * off), top = ZOMBIES[z.type].h, y0 = h0 + slope * Math.max(0, along - half), y1 = h0 + slope * (along + half);
+        if (Math.min(y0, y1) > top + 1 || Math.max(y0, y1) < 0) continue;
+        head = h0 + slope * along > top * S.HEAD;
+      }
+      hits.push([along, z, head]);
     }
     hits.sort((p, q) => p[0] - q[0]);
-    let left = (g.pierce || 0) + 1;
-    for (const [d, z] of hits) { this.hurtZombie(z, g.dmg, owner); if (--left === 0) { end = Math.max(0, d); break; } }
-    this.events.push(['shot', src, Math.round(from.x + dx * 18), Math.round(from.y + dy * 18), Math.round(from.x + dx * end), Math.round(from.y + dy * end)]);
+    let left = (g.pierce || 0) + 1, first = null;
+    for (const [d, z, head] of hits) {
+      this.hurtZombie(z, g.dmg * (head ? S.HEADSHOT : 1), owner);
+      if (!first && aim) first = ['hit', owner, Math.round(from.x + dx * d), Math.round(from.y + dy * d), head ? 1 : 0, z.hp <= 0 ? 2 : 0, Math.round(h0 + slope * d)];
+      if (--left === 0) { end = d; break; }
+    }
+    this.events.push(['shot', src, Math.round(from.x), Math.round(from.y), Math.round(from.x + dx * end), Math.round(from.y + dy * end), Math.round(aim ? h0 + slope * end : 26)]);
+    return first;
   }
   hurtZombie(z, dmg, owner) {
     if (z.hp <= 0) return;
     z.hp -= dmg; if (z.hp > 0) return;
-    this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type]);
+    this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type, z.id]);
     const p = this.players.get(owner); if (p) { p.cash += Math.round(ZOMBIES[z.type].cash / DIFFICULTY); p.kills++; }
   }
   hurtPlayer(p, dmg) {
@@ -195,8 +224,8 @@ class Room {
       z.cd -= DT;
       const def = ZOMBIES[z.type], bite = () => { if (z.cd > 0) return false; z.cd = 1; return true; };
       let target = null, best = 130; // players that get close pull aggro
-      for (const p of this.players.values()) { const d = dist(p, z); if (!p.dead && d < best && canSee(z, p)) { best = d; target = p; } }
-      if (target && best < z.r + PLAYER.r + 5) { if (bite()) this.hurtPlayer(target, def.dmg); continue; }
+      for (const p of this.players.values()) { const d = dist(p, z); if (!p.dead && d < best && (!p.low || d < 70) && canSee(z, p)) { best = d; target = p; } }
+      if (target && best < z.r + PLAYER.r + 5) { if (bite()) { this.hurtPlayer(target, def.dmg); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; }
       const dc = dist(z, CORE);
       if (dc < CORE.r + z.r + 8) { if (bite()) { this.core -= def.dmg; this.events.push(['core']); } continue; }
       let gx = CORE.x, gy = CORE.y;
@@ -223,7 +252,7 @@ class Room {
       const d = Math.hypot(dx, dy) || 0.01; if (d >= m) continue;
       const k = ((m - d) / d) * 0.25; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k;
     }
-    for (const z of zs) S.collide(z, z.r, solid);
+    for (const z of zs) { S.collide(z, z.r, solid); (z.hist = z.hist || []).push([this.time, z.x, z.y]); if (z.hist.length > 16) z.hist.shift(); }
   }
   stepTurrets() {
     for (const b of this.builds.values()) {
@@ -245,7 +274,7 @@ class Room {
     const s = {
       t: 's', time: Math.round(this.time), ph: this.phase, w: this.wave, tm: Math.ceil(this.timer), core: Math.ceil(this.core), left: this.queue.length + this.zombies.length,
       z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100)]),
-      p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0]),
+      p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0, p.low ? 1 : 0, p.reload ? 1 : 0]),
       e: this.events,
     };
     if (this.buildsDirty) s.b = [...this.builds.values()].map((b) => [b.i, b.k, Math.ceil(b.hp), b.owner]);

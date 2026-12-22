@@ -10,7 +10,7 @@ const { Room } = require('./sim.js');
 const PORT = +process.env.PORT || 8095;
 const MAX_PLAYERS = 8, MAX_ROOMS = 30;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
-const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'lib/three.min.js']; // only these are served
+const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/models.js', 'lib/three.min.js']; // only these are served
 
 const server = http.createServer((req, res) => {
   const rel = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';
