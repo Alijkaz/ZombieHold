@@ -1,8 +1,8 @@
 // One Room = one running game. The server owns everything: movement, bullets, zombies, money.
 'use strict';
 const S = require('./js/shared.js');
-const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, ZOMBIES, GATES } = S;
-const PREP = 25, OVER = 10, MAX_ALIVE = 150;
+const { T, W, H, DT, PLAYER, CORE, DIFFICULTY, GUNS, BUILDS, ZOMBIES, GATES } = S;
+const PREP = 25, OVER = 10, MAX_ALIVE = 220;
 const r1 = (v) => Math.round(v * 10) / 10;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -102,10 +102,10 @@ class Room {
   // ---- waves ----
   openGates() { const w = this.wave; return w < 3 ? [(w - 1) % 4] : w < 6 ? [w % 4, (w + 1) % 4] : w < 10 ? [0, 1, 2, 3].filter((g) => g !== w % 4) : [0, 1, 2, 3]; }
   startWave() {
-    const w = this.wave, n = Math.round((6 + 4 * w) * (1 + 0.6 * (this.players.size - 1)));
+    const w = this.wave, n = Math.round(DIFFICULTY * (6 + 4 * w) * (1 + 0.6 * (this.players.size - 1)));
     this.phase = 'wave'; this.spawnCd = 0; this.queue = [];
     for (let i = 0; i < n; i++) { const r = Math.random(); this.queue.push(w >= 5 && r < 0.05 + w * 0.006 ? 2 : w >= 3 && r < 0.35 ? 1 : 0); }
-    if (w % 5 === 0) for (let i = 0; i < w / 5; i++) this.queue.push(2);
+    if (w % 5 === 0) for (let i = 0; i < (DIFFICULTY * w) / 5; i++) this.queue.push(2);
     this.say(`Wave ${w}`);
   }
   spawnZombie(type) {
@@ -122,10 +122,10 @@ class Room {
       const all = [...this.players.values()];
       if (this.timer <= 0 || (all.length && all.every((p) => p.ready))) this.startWave();
     } else if (this.phase === 'wave') {
-      this.spawnCd -= DT;
-      if (this.queue.length && this.spawnCd <= 0 && this.zombies.length < MAX_ALIVE) {
+      this.spawnCd = Math.max(this.spawnCd, -DT) - DT;
+      while (this.queue.length && this.spawnCd <= 0 && this.zombies.length < MAX_ALIVE) {
         this.spawnZombie(this.queue.shift());
-        this.spawnCd = Math.max(0.15, 1 - this.wave * 0.05) / (1 + 0.4 * (this.players.size - 1));
+        this.spawnCd += Math.max(0.15, 1 - this.wave * 0.05) / (1 + 0.4 * (this.players.size - 1)) / DIFFICULTY;
       }
       this.stepZombies(); this.stepTurrets();
       this.zombies = this.zombies.filter((z) => z.hp > 0);
@@ -181,7 +181,7 @@ class Room {
     if (z.hp <= 0) return;
     z.hp -= dmg; if (z.hp > 0) return;
     this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type]);
-    const p = this.players.get(owner); if (p) { p.cash += ZOMBIES[z.type].cash; p.kills++; }
+    const p = this.players.get(owner); if (p) { p.cash += Math.round(ZOMBIES[z.type].cash / DIFFICULTY); p.kills++; }
   }
   hurtPlayer(p, dmg) {
     if (p.dead) return;
@@ -206,7 +206,7 @@ class Room {
         const x = Math.floor(z.x / T), y = Math.floor(z.y / T); let low = 1e9;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           if ((!dx && !dy) || !this.stepOk(x, y, dx, dy)) continue;
-          const c = this.flow[(y + dy) * W + x + dx] + (dx && dy ? 14 : 10) + (this.builds.has((y + dy) * W + x + dx) ? 120 : 0);
+          const c = this.flow[(y + dy) * W + x + dx] + (dx && dy ? 14 : 10); // flow already includes the cost of a building on that tile
           if (c < low) { low = c; gx = (x + dx + 0.5) * T; gy = (y + dy + 0.5) * T; }
         }
       }

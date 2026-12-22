@@ -15,6 +15,9 @@
     { name: 'Rifle', cost: 900, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 700, spread: 0.03, pellets: 1, pierce: 2 },
     { name: 'Minigun', cost: 2200, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 560, spread: 0.1, pellets: 1, pierce: 1 },
   ];
+  // How hard the waves are: 2 = twice as many zombies, arriving twice as fast. Each kill pays 1/DIFFICULTY of its
+  // cash below, so a wave is worth the same money however hard it is.
+  const DIFFICULTY = 2;
   // solid = blocks players (zombies are always blocked, and chew through)
   const BUILDS = {
     wall: { name: 'Barricade', key: 'Q', cost: 25, hp: 250, solid: false },
@@ -74,5 +77,5 @@
     p.x += dx * PLAYER.speed * DT; p.y += dy * PLAYER.speed * DT;
     collide(p, PLAYER.r, solid);
   }
-  return { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+  return { T, W, H, DT, PLAYER, CORE, DIFFICULTY, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
 });

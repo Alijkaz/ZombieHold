@@ -35,6 +35,7 @@ button,input{font:inherit;color:inherit}
 #bars kbd{display:block;font:700 12px system-ui;color:var(--acc)}#bars small{display:block;color:#b9c0b4}
 #bars .gap{width:14px}
 #help{position:absolute;bottom:88px;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #000;color:#d5dacf;font-size:14px}
+#arrows i{position:absolute;left:0;top:0;width:0;height:0;margin:-16px;border:16px solid transparent;border-left:28px solid var(--red);filter:drop-shadow(0 2px 4px #000)}
 #big{position:absolute;top:30%;width:100%;text-align:center;font-size:42px;font-weight:900;text-shadow:0 3px 10px #000}
 @media(max-width:1180px){#me{bottom:120px}}
 </style>
@@ -46,6 +47,7 @@ button,input{font:inherit;color:inherit}
   <div id="top"><b id="wave"></b><div id="sub"></div><div class="bar"><i id="core"></i></div></div>
   <div id="feed"></div>
   <div id="big"></div>
+  <div id="arrows"></div>
   <div id="me"><div id="cash"></div><div id="ammo"></div><div class="bar" id="hp"><i></i></div></div>
   <div id="help"></div>
   <div id="bars"></div>
@@ -59,6 +61,6 @@ button,input{font:inherit;color:inherit}
   <p id="err"></p>
 </form></div>
 <script src="js/shared.js"></script>
-<script src="js/client.js"></script>
+<script type="module" src="js/client.js"></script>
 </body>
 </html>

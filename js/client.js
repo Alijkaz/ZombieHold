@@ -1,14 +1,15 @@
-'use strict';
-const { T, W, H, DT, PLAYER, CORE, GUNS, BUILDS, ZOMBIES, GATES } = S;
-const $ = (id) => document.getElementById(id), cv = $('c'), ctx = cv.getContext('2d');
+import { View } from './view.js';
+const S = window.S;
+const { T, W, DT, PLAYER, CORE, GUNS, BUILDS, GATES } = S;
+const $ = (id) => document.getElementById(id), cv = $('c');
+let view = null;
+try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('join').querySelector('button').disabled = true; }
 const DELAY = 130; // others are drawn this many ms in the past, so there are always two snapshots to blend
-const COLORS = ['#4fc3ff', '#ffb52e', '#ff7ac8', '#9dff6a', '#c69bff', '#ff8552', '#5affd6', '#fff27a'];
-const color = (id) => COLORS[id % COLORS.length];
 
 let ws = null, myId = 0, snaps = [], cur = null, offset = null;
 let me = null, prev = null, seq = 0, pending = [], priv = null;       // my predicted position + inputs the server hasn't confirmed
-let builds = new Map(), mode = null, fx = [], feed = [], shake = 0, acc = 0, last = performance.now();
-const aimB = new Map(), zAng = new Map(), keys = {}, mouse = { x: 0, y: 0, down: false, clicked: false }, cam = { x: CORE.x, y: CORE.y, s: 1 };
+let builds = new Map(), mode = null, feed = [], acc = 0, last = performance.now();
+const keys = {}, mouse = { x: 0, y: 0, down: false, clicked: false };
 const solid = (x, y) => { if (S.mapSolid(x, y)) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
@@ -25,7 +26,7 @@ $('join').onsubmit = (e) => {
   ws.onopen = () => send({ t: 'join', name, room });
   ws.onmessage = (ev) => onMessage(JSON.parse(ev.data));
   ws.onclose = (ev) => {
-    ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; fx = [];
+    ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
     $('menu').hidden = false; $('hud').hidden = true;
     $('err').textContent = ev.code === 4000 ? 'That room is full.' : 'Connection lost. Press Join to get back in.';
   };
@@ -55,12 +56,11 @@ function onEvent(e) {
   const k = e[0];
   if (k === 'msg') { feed.push({ m: e[1], at: performance.now() }); if (feed.length > 6) feed.shift(); }
   else if (k === 'shot') {
-    fx.push({ k, x: e[2], y: e[3], x2: e[4], y2: e[5], life: 0.08, max: 0.08 });
-    if (e[1][0] === 'b') aimB.set(+e[1].slice(1), Math.atan2(e[5] - e[3], e[4] - e[2]));
+    view.shot(e[1], e[2], e[3], e[4], e[5]);
     noise(0.06, 1800, vol(e[2], e[3]) * (e[1] === 'p' + myId ? 0.2 : 0.08));
-  } else if (k === 'boom') { fx.push({ k, x: e[1], y: e[2], r: e[3], life: 0.3, max: 0.3 }); noise(0.35, 350, vol(e[1], e[2]) * 0.5); }
-  else if (k === 'die') { fx.unshift({ k, x: e[1], y: e[2], r: ZOMBIES[e[3]].r, life: 8, max: 8 }); }
-  else if (k === 'core') { shake = 0.25; noise(0.15, 200, 0.2); }
+  } else if (k === 'boom') { view.boom(e[1], e[2], e[3]); noise(0.35, 350, vol(e[1], e[2]) * 0.5); }
+  else if (k === 'die') { view.die(e[1], e[2], e[3]); }
+  else if (k === 'core') { view.shake = 0.3; noise(0.15, 200, 0.2); }
 }
 
 // ---------- sound (just filtered noise for now) ----------
@@ -98,7 +98,8 @@ cv.addEventListener('mousedown', (e) => { if (e.button === 0) { mouse.down = mou
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 function pickGun(i) { if (GUNS[i]) { mode = null; send({ t: 'gun', i }); hud(); } }
-const world = () => ({ x: (mouse.x - innerWidth / 2) / cam.s + cam.x, y: (mouse.y - innerHeight / 2) / cam.s + cam.y });
+addEventListener('wheel', (e) => { view.zoom = Math.max(0.65, Math.min(1.35, view.zoom * (e.deltaY > 0 ? 1.08 : 0.93))); }, { passive: true });
+const world = () => view.pick(mouse.x, mouse.y, mode ? 0 : 20); // map point under the cursor: ground when building, gun height when aiming
 let lastTile = -1;
 
 function step() { // one fixed 30 Hz input step: predict locally, tell the server
@@ -134,110 +135,44 @@ function hud() {
   text($('help'), mode === 'sell' ? 'Click a building to sell it. Right click to cancel' : mode ? 'Click or drag to place. Right click to cancel' : prep ? 'WASD move, mouse shoot, R reload, M mute. Press G when ready' : '');
   for (const x of buttons) { const s = x.state(p); x.b.className = (s.on ? 'on' : '') + (!s.owned && p[8] < x.cost ? ' poor' : ''); text(x.sm, s.note || (s.owned ? 'owned' : '$' + x.cost)); }
   const t = $('team'); t.textContent = '';
-  for (const q of cur.p) { const r = t.insertRow(); for (const v of [q[1] + (prep && q[10] ? ' ✓' : ''), q[7] ? 'down' : q[5] + ' hp', '$' + q[8], q[9] + ' kills']) r.insertCell().textContent = v; r.cells[0].style.color = color(q[0]); }
+  for (const q of cur.p) { const r = t.insertRow(); for (const v of [q[1] + (prep && q[10] ? ' ✓' : ''), q[7] ? 'down' : q[5] + ' hp', '$' + q[8], q[9] + ' kills']) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); }
   const now = performance.now(); feed = feed.filter((f) => now - f.at < 7000);
   $('feed').innerText = feed.map((f) => f.m).join('\n');
 }
 
-// ---------- drawing ----------
-const ground = document.createElement('canvas'); // static map, drawn once
-(function () {
-  ground.width = W * T; ground.height = H * T; const g = ground.getContext('2d');
-  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  g.fillStyle = '#4a5a3a'; g.fillRect(0, 0, W * T, H * T);
-  for (let i = 0; i < 5000; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(20,30,15,.12)' : 'rgba(160,170,100,.09)'; const r = 3 + rnd() * 14; g.fillRect(rnd() * W * T, rnd() * H * T, r, r); }
-  g.fillStyle = '#5d584f'; g.fillRect(28 * T, 0, 4 * T, H * T); g.fillRect(0, 18 * T, W * T, 4 * T); g.fillRect(23 * T, 16 * T, 14 * T, 8 * T);
-  g.fillStyle = 'rgba(230,215,160,.35)'; for (let y = 10; y < H * T; y += 70) g.fillRect(30 * T - 3, y, 6, 34); for (let x = 10; x < W * T; x += 70) g.fillRect(x, 20 * T - 3, 34, 6);
-  g.fillStyle = '#6a655b'; g.fillRect(27 * T, 17 * T, 6 * T, 6 * T);
-  for (const [x, y, w, h] of S.HOUSES) {
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x * T + 10, y * T + 12, w * T, h * T);
-    g.fillStyle = '#5c3b32'; g.fillRect(x * T, y * T, w * T, h * T); g.fillStyle = '#6d463b'; g.fillRect(x * T, y * T, w * T, (h * T) / 2);
-    g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 2; for (let i = 1; i < h * 2; i++) { g.beginPath(); g.moveTo(x * T, y * T + i * 20); g.lineTo((x + w) * T, y * T + i * 20); g.stroke(); }
-  }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const v = S.map[y * W + x], X = x * T, Y = y * T;
-    if (v === 1) { g.fillStyle = '#31363a'; g.fillRect(X, Y, T, T); g.fillStyle = '#7c858a'; g.fillRect(X, Y, T, T - 9); g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(X, Y + 14, T, 2); }
-    if (v === 3) { g.fillStyle = 'rgba(0,0,0,.3)'; circle(g, X + 26, Y + 28, 24); g.fillStyle = '#2c4a26'; circle(g, X + 20, Y + 20, 25); g.fillStyle = '#3b6131'; circle(g, X + 15, Y + 14, 15); }
-  }
-})();
-function circle(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-function hpBar(x, y, w, f, col) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - w / 2, y, w, 5); ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * Math.max(0, f), 5); }
-function drawBuild(k, x, y, a) {
-  if (k === 'wall') { ctx.fillStyle = '#3f2a19'; ctx.fillRect(x - 19, y - 19, 38, 38); ctx.fillStyle = '#96683d'; for (let i = 0; i < 3; i++) ctx.fillRect(x - 18, y - 17 + i * 12, 36, 9); return; }
-  ctx.fillStyle = '#2d3236'; ctx.fillRect(x - 18, y - 18, 36, 36); ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-  if (k === 'gun') { ctx.fillStyle = '#15181a'; ctx.fillRect(4, -7, 20, 5); ctx.fillRect(4, 2, 20, 5); ctx.fillStyle = '#7f98a6'; circle(ctx, 0, 0, 12); }
-  else { ctx.fillStyle = '#15181a'; ctx.fillRect(2, -7, 26, 14); ctx.fillStyle = '#b5703a'; circle(ctx, 0, 0, 14); }
-  ctx.restore();
-}
-function drawPlayer(x, y, a, id, name, hp, gun) {
-  ctx.save(); ctx.translate(x, y); ctx.fillStyle = 'rgba(0,0,0,.3)'; circle(ctx, 3, 4, 14); ctx.rotate(a);
-  ctx.fillStyle = '#17191a'; ctx.fillRect(6, 2, 14 + gun * 3, gun === 4 ? 9 : 5);
-  ctx.fillStyle = color(id); circle(ctx, 0, 0, 14); ctx.fillStyle = '#e7b48c'; circle(ctx, 12, 7, 4); ctx.fillStyle = '#2b2320'; circle(ctx, -1, 0, 8); ctx.restore();
-  ctx.fillStyle = '#fff'; ctx.font = '600 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText(name, x, y - 28); hpBar(x, y - 24, 32, hp / PLAYER.hp, '#7dff6a');
-}
-function drawZombie(id, type, x, y, a, hp, t) {
-  const r = ZOMBIES[type].r, w = Math.sin(t * 6 + id) * 3; ctx.save(); ctx.translate(x, y); ctx.fillStyle = 'rgba(0,0,0,.3)'; circle(ctx, 3, 4, r); ctx.rotate(a);
-  const c = ['#86a35a', '#b7a04a', '#6b7f8f'][type]; ctx.fillStyle = c; ctx.fillRect(r * 0.3, -r * 0.9 + w * 0.5, r * 1.1, 5); ctx.fillRect(r * 0.3, r * 0.9 - 5 - w * 0.5, r * 1.1, 5);
-  ctx.fillStyle = ['#4c5a46', '#6d4a33', '#3b3340'][type]; circle(ctx, 0, 0, r); ctx.fillStyle = c; circle(ctx, 2, 0, r * 0.62);
-  ctx.fillStyle = '#d22'; circle(ctx, r * 0.45, -3, 2); circle(ctx, r * 0.45, 3, 2); ctx.restore();
-  if (hp < 100) hpBar(x, y - r - 9, r * 2, hp / 100, '#e2412f');
-}
-
+// ---------- frame ----------
+const mixAngle = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * q;
+const arrows = GATES.map(() => $('arrows').appendChild(document.createElement('i')));
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.2, (now - last) / 1000); last = now;
-  const dpr = Math.min(2, devicePixelRatio || 1), w = innerWidth, h = innerHeight;
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px'; }
   if (me && cur) { acc += dt; while (acc >= DT) { acc -= DT; step(); } }
-  const f = acc / DT, mx = me ? prev.x + (me.x - prev.x) * f : CORE.x, my = me ? prev.y + (me.y - prev.y) * f : CORE.y;
-  cam.s = Math.max(w / 1400, h / 850); // everyone sees about the same area
-  const vw = w / cam.s, vh = h / cam.s, clamp = (v, half, max) => (half * 2 > max ? max / 2 : Math.max(half, Math.min(max - half, v)));
-  cam.x = clamp(mx, vw / 2, W * T); cam.y = clamp(my, vh / 2, H * T);
-  shake = Math.max(0, shake - dt); const sx = (Math.random() - 0.5) * shake * 20, sy = (Math.random() - 0.5) * shake * 20;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#101411'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const z = cam.s * dpr; ctx.setTransform(z, 0, 0, z, (w / 2) * dpr - (cam.x + sx) * z, (h / 2) * dpr - (cam.y + sy) * z);
-  ctx.drawImage(ground, 0, 0);
-
-  for (const e of fx) if (e.k === 'die') { ctx.globalAlpha = Math.min(0.6, e.life / 3); ctx.fillStyle = '#5a1712'; circle(ctx, e.x, e.y, e.r); circle(ctx, e.x + e.r, e.y + 5, e.r * 0.4); circle(ctx, e.x - 8, e.y - e.r, e.r * 0.3); } ctx.globalAlpha = 1;
-  // generator
-  ctx.fillStyle = '#20262a'; ctx.fillRect(CORE.x - 40, CORE.y - 40, 80, 80); ctx.fillStyle = '#d0932b'; ctx.fillRect(CORE.x - 34, CORE.y - 34, 68, 68); ctx.fillStyle = '#20262a'; circle(ctx, CORE.x, CORE.y, 25);
-  ctx.fillStyle = `rgba(79,195,255,${0.65 + 0.3 * Math.sin(now / 200)})`; circle(ctx, CORE.x, CORE.y, 17);
-
-  if (cur) {
-    for (const [i, b] of builds) { const x = ((i % W) + 0.5) * T, y = (Math.floor(i / W) + 0.5) * T; drawBuild(b.k, x, y, aimB.get(i) || 0); if (b.hp < BUILDS[b.k].hp) hpBar(x, y - 26, 34, b.hp / BUILDS[b.k].hp, '#ffb52e'); }
+  const scene = { now, dt, x: CORE.x, y: CORE.y, wave: !!cur && cur.ph === 'wave', zombies: [], players: [], builds, ghost: null };
+  if (me && cur) {
+    const f = acc / DT; scene.x = prev.x + (me.x - prev.x) * f; scene.y = prev.y + (me.y - prev.y) * f;
     // blend the two snapshots around render time
     const rt = now - offset - DELAY; let A = snaps[0], B = A; for (const s of snaps) { if (s.time <= rt) { A = s; B = s; } else { B = s; break; } }
     const q = B.time > A.time ? Math.max(0, Math.min(1, (rt - A.time) / (B.time - A.time))) : 0;
-    for (const a of A.z) {
-      const b = B.zm.get(a[0]); if (!b) continue; const dx = b[2] - a[2], dy = b[3] - a[3];
-      let an = zAng.get(a[0]); if (an === undefined) an = Math.atan2(CORE.y - a[3], CORE.x - a[2]);
-      if (Math.hypot(dx, dy) > 1) { const d = Math.atan2(dy, dx) - an; an += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 8); } zAng.set(a[0], an);
-      drawZombie(a[0], a[1], a[2] + dx * q, a[3] + dy * q, an, b[4], now / 1000);
+    for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4] }); }
+    for (const b of B.p) {
+      if (b[0] === myId) continue; const a = A.pm.get(b[0]) || b, k = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 1 : q;
+      scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7] });
     }
-    if (zAng.size > 1000) zAng.clear();
-    for (const a of A.p) { if (a[0] === myId || a[7]) continue; const b = B.pm.get(a[0]); if (!b) continue; const far = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 0 : q, d = b[4] - a[4]; drawPlayer(a[2] + (b[2] - a[2]) * far, a[3] + (b[3] - a[3]) * far, a[4] + Math.atan2(Math.sin(d), Math.cos(d)) * q, a[0], a[1], b[5], b[6]); }
     const mine = cur.pm.get(myId), m = world();
-    if (mine && !mine[7]) drawPlayer(mx, my, Math.atan2(m.y - my, m.x - mx), myId, mine[1], mine[5], mine[6]);
-    // build ghost
+    if (mine) scene.players.push({ id: myId, me: true, name: mine[1], x: scene.x, y: scene.y, a: Math.atan2(m.y - scene.y, m.x - scene.x), hp: mine[5], gun: mine[6], dead: mine[7] });
     if (mode && mine) {
       const tx = Math.floor(m.x / T), ty = Math.floor(m.y / T), x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = BUILDS[mode], has = builds.has(ty * W + tx);
-      const near = Math.hypot(x - mx, y - my) <= PLAYER.buildRange, ok = near && (d ? S.canBuild(tx, ty) && !has && mine[8] >= d.cost : has);
-      ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx, my, PLAYER.buildRange, 0, 7); ctx.stroke();
-      if (d) { ctx.globalAlpha = 0.6; drawBuild(mode, x, y, 0); ctx.globalAlpha = 1; if (d.range) { ctx.beginPath(); ctx.arc(x, y, d.range, 0, 7); ctx.stroke(); } }
-      ctx.fillStyle = ok ? 'rgba(125,255,106,.3)' : 'rgba(226,65,47,.4)'; ctx.fillRect(x - 20, y - 20, 40, 40);
+      scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, reach: PLAYER.buildRange, ok: Math.hypot(x - scene.x, y - scene.y) <= PLAYER.buildRange && (d ? S.canBuild(tx, ty) && !has && mine[8] >= d.cost : has) };
     }
   }
-  for (const e of fx) {
-    e.life -= dt; const k = Math.max(0, e.life / e.max);
-    if (e.k === 'shot') { ctx.strokeStyle = `rgba(255,232,150,${k * 0.9})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x2, e.y2); ctx.stroke(); ctx.fillStyle = `rgba(255,220,110,${k})`; circle(ctx, e.x, e.y, 6); }
-    else if (e.k === 'boom') { ctx.fillStyle = `rgba(255,150,50,${k * 0.7})`; circle(ctx, e.x, e.y, e.r * (1.1 - k * 0.6)); }
-  }
-  fx = fx.filter((e) => e.life > 0); if (fx.length > 500) fx.length = 500;
-
-  // screen-edge arrows to the gates zombies use this wave
-  if (cur && cur.ph !== 'over') for (const i of cur.g) {
-    const g = GATES[i], gx = (g.x + g.w / 2) * T - cam.x, gy = (g.y + g.h / 2) * T - cam.y, k = Math.min(1, (vw / 2 - 50) / (Math.abs(gx) || 1), (vh / 2 - 110) / (Math.abs(gy) || 1));
-    ctx.save(); ctx.translate(cam.x + gx * k, cam.y + gy * k); ctx.rotate(Math.atan2(gy, gx)); ctx.fillStyle = `rgba(226,65,47,${0.6 + 0.35 * Math.sin(now / 250)})`; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -16); ctx.lineTo(-12, 16); ctx.fill(); ctx.restore();
-  }
+  view.draw(scene);
+  GATES.forEach((g, i) => { // screen-edge arrows to the gates zombies use this wave
+    const el = arrows[i], on = !!cur && cur.ph !== 'over' && cur.g.includes(i), dx = (g.x + g.w / 2) * T - scene.x, dy = (g.y + g.h / 2) * T - scene.y;
+    const w = innerWidth / 2 - 40, h = innerHeight / 2 - 120, k = Math.min(w / (Math.abs(dx) || 1), h / (Math.abs(dy) || 1));
+    el.hidden = !on || k > view.pxPerUnit; if (el.hidden) return;
+    el.style.opacity = 0.65 + 0.35 * Math.sin(now / 250);
+    el.style.transform = `translate(${innerWidth / 2 + dx * k}px,${innerHeight / 2 + dy * k}px) rotate(${Math.atan2(dy, dx)}rad)`;
+  });
 }
-requestAnimationFrame(frame);
+if (view) requestAnimationFrame(frame);
+window.ZH = { view, get me() { return me; }, get cur() { return cur; }, get myId() { return myId; }, get builds() { return builds; }, get pending() { return pending; } }; // for poking around in the console

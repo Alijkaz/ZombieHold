@@ -10,5 +10,6 @@ Set `PORT` to use another port. Friends join by typing the same room name, or by
 
 - `sim.js`: game logic (server-authoritative, 30 Hz)
 - `js/shared.js`: balance numbers, map and movement, used by server and client
-- `js/client.js`: rendering, input and prediction
+- `js/client.js`: networking, input, prediction and HUD
+- `js/view.js`: the 3D scene (Three.js, bundled in `lib/`)
 - `server.js`: static files and WebSocket rooms
