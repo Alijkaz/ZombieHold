@@ -84,6 +84,7 @@
     { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, bite: 25, cash: 12, fall: 0.05, hunt: 0.25 },
     { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, bite: 80, cash: 50, fall: 0.03, hunt: 0.5 },
     { name: 'bloater', r: 17, h: 56, hp: 90, speed: 62, dmg: 12, bite: 30, cash: 14, fall: 0.04, hunt: 0.3 },
+    { name: 'clown', r: 12, h: 48, hp: 34, speed: 172, dmg: 0, bite: 0, cash: 12, fall: 0, hunt: 0, sees: 520, rush: true }, // sees = from how far it comes for you, rush = blows itself up on the first thing it reaches
   ];
 
   // Zombies dig themselves out of the ground around the gates. RISE = how long that takes (s): they can be shot, but don't walk or bite yet
@@ -92,7 +93,8 @@
   // h, speed = shares of its own height and speed while crawling, down = seconds it lies still first
   const CRAWL = { below: 0.6, legs: 0.25, knee: 0.36, h: 0.42, speed: 0.45, down: 0.9 };
   // A bloater bursts when it dies: damage at its centre (edge = 35%) to players, buildings, the car and other zombies
-  const BURST = { radius: 95, player: 55, build: 70, core: 25, zombie: 130 };
+  const BURST = { 3: { radius: 95, player: 55, build: 70, core: 25, zombie: 130 }, 4: { radius: 90, player: 42, build: 60, core: 14, zombie: 45 } }; // per type
+  const clowns = (wave) => wave % 4 === 0, CLOWNS = 0.5; // every fourth wave there's nothing but clowns, this many compared to a normal wave
   const WADE = 0.55; // how fast you and the zombies get through water
 
   // ---- levels ----
@@ -242,5 +244,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, BOX, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, BOX, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, clowns, CLOWNS, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
 });

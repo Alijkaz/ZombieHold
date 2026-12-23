@@ -279,11 +279,11 @@ class Room {
 
   // ---- waves ----
   startWave() {
-    const w = this.wave, n = Math.round(this.mode.horde * (6 + 4 * w) * S.crowd(this.players.size) * this.level.more), [runner, brute, bloater] = this.level.mix(w);
+    const w = this.wave, circus = S.clowns(w), n = Math.round((circus ? S.CLOWNS : 1) * this.mode.horde * (6 + 4 * w) * S.crowd(this.players.size) * this.level.more), [runner, brute, bloater] = this.level.mix(w);
     this.phase = 'wave'; this.spawnCd = 0; this.queue = [];
-    for (let i = 0; i < n; i++) { const r = Math.random(); this.queue.push(r < brute ? 2 : r < brute + bloater ? 3 : r < bloater + Math.max(brute, runner) ? 1 : 0); }
-    if (w % 5 === 0) for (let i = 0; i < (this.mode.horde * w) / 5; i++) this.queue.push(2);
-    this.say(`Wave ${w}`);
+    for (let i = 0; i < n; i++) { const r = Math.random(); this.queue.push(circus ? 4 : r < brute ? 2 : r < brute + bloater ? 3 : r < bloater + Math.max(brute, runner) ? 1 : 0); }
+    if (w % 5 === 0 && !circus) for (let i = 0; i < (this.mode.horde * w) / 5; i++) this.queue.push(2);
+    this.say(circus ? `Wave ${w}: clowns! Shoot them before they reach you` : `Wave ${w}`); if (circus) this.events.push(['clowns']);
   }
   risePoint() { // somewhere around a gate, where nobody can build. Not in water, and not right under a player
     const G = this.level.gates, g = G[(Math.random() * G.length) | 0];
@@ -409,20 +409,20 @@ class Room {
     z.hp -= dmg; if (z.hp > 0) { this.cripple(z, legs); return; }
     this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type, z.id, Math.round(a * 100) / 100, push, head ? 1 : 0]);
     const p = this.players.get(owner); if (p) { p.cash += Math.round((ZOMBIES[z.type].cash * S.pay(this.wave)) / this.mode.horde); p.kills++; }
-    if (z.type === 3) this.burst(z, owner);
+    if (BURST[z.type]) this.burst(z, owner);
   }
   cripple(z, legs) { // badly hurt: now and then one loses its legs and crawls on. One roll, and one more the first time the legs are hit
     if (z.crawl || z.up > 0 || z.hp >= z.max * CRAWL.below || (legs ? z.triedLegs : z.tried)) return;
     if (legs) z.triedLegs = true; else z.tried = true; if (Math.random() >= (legs ? CRAWL.legs : ZOMBIES[z.type].fall)) return;
     z.crawl = true; z.down = CRAWL.down; this.events.push(['fell', Math.round(z.x), Math.round(z.y), z.type, z.id]);
   }
-  burst(z, owner) { // a bloater goes off: everything near it gets hurt, zombies too
-    this.events.push(['pop', Math.round(z.x), Math.round(z.y)]);
-    const hit = (o, r) => { const q = dist(z, o) - r; return q < BURST.radius && canSee(this.level, z, o) ? 1 - 0.65 * Math.max(0, q / BURST.radius) : 0; };
-    for (const p of this.players.values()) { const k = hit(p, 0); if (k) this.hurtPlayer(p, BURST.player * k); }
-    for (const b of [...this.builds.values()]) { const k = hit(b, 0); if (k) this.hurtBuild(b, BURST.build * k); }
-    if (S.carDist(z) < BURST.radius) { this.core -= BURST.core; this.events.push(['core']); }
-    for (const o of this.zombies) { const k = o !== z && o.hp > 0 ? hit(o, o.r) : 0; if (k) this.hurtZombie(o, BURST.zombie * k, owner, Math.atan2(o.y - z.y, o.x - z.x), 3); }
+  burst(z, owner) { // a bloater or clown goes off: everything near it gets hurt, zombies too
+    const B = BURST[z.type]; this.events.push(['pop', Math.round(z.x), Math.round(z.y), z.type]);
+    const hit = (o, r) => { const q = dist(z, o) - r; return q < B.radius && canSee(this.level, z, o) ? 1 - 0.65 * Math.max(0, q / B.radius) : 0; };
+    for (const p of this.players.values()) { const k = hit(p, 0); if (k) this.hurtPlayer(p, B.player * k); }
+    for (const b of [...this.builds.values()]) { const k = hit(b, 0); if (k) this.hurtBuild(b, B.build * k); }
+    if (S.carDist(z) < B.radius) { this.core -= B.core; this.events.push(['core']); }
+    for (const o of this.zombies) { const k = o !== z && o.hp > 0 ? hit(o, o.r) : 0; if (k) this.hurtZombie(o, B.zombie * k, owner, Math.atan2(o.y - z.y, o.x - z.x), 3); }
   }
   hurtBuild(b, dmg) {
     b.hp -= dmg; this.buildsDirty = true; if (b.hp > 0 || !this.builds.delete(b.i)) return; this.reflow();
@@ -442,11 +442,11 @@ class Room {
       if (z.down > 0) { z.down -= DT; continue; } // just went down
       z.cd -= DT;
       const def = ZOMBIES[z.type], bite = () => { if (z.cd > 0) return false; z.cd = 1; return true; };
-      let target = null, best = 130; // players that get close pull aggro
+      const boom = () => this.hurtZombie(z, Infinity, 0, 0, 0); let target = null, best = def.sees || 130; // players that get close pull aggro
       for (const p of this.players.values()) { const d = dist(p, z); if (!p.dead && !(z.crawl && p.z > 20) && d < best && (!p.low || d < 70) && canSee(this.level, z, p)) { best = d; target = p; } }
-      if (target && best < z.r + PLAYER.r + (target.z > 20 ? 20 : 5)) { if (bite() && !target.safe) { this.hurtPlayer(target, def.bite * this.mode.hit); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; } // up on the car or a turret they grab your legs
+      if (target && best < z.r + PLAYER.r + (target.z > 20 ? 20 : 5)) { if (def.rush) { boom(); continue; } if (bite() && !target.safe) { this.hurtPlayer(target, def.bite * this.mode.hit); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; } // up on the car or a turret they grab your legs
       const dc = S.carDist(z), hunting = z.hunt && this.hasGuns, flow = hunting ? this.huntFlow : this.flow; // no turrets (left)? back to the car
-      if (!hunting && dc < z.r + 8) { if (bite()) { this.core -= def.dmg * this.mode.hit; this.events.push(['core']); } continue; }
+      if (!hunting && dc < z.r + 8) { if (def.rush) boom(); else if (bite()) { this.core -= def.dmg * this.mode.hit; this.events.push(['core']); } continue; }
       let { x: gx, y: gy } = S.nearCar(z.x, z.y);
       if (target) { gx = target.x; gy = target.y; }
       else if (hunting || dc > 45) {
@@ -460,7 +460,7 @@ class Room {
       const d = Math.hypot(gx - z.x, gy - z.y) || 1, ux = (gx - z.x) / d, uy = (gy - z.y) / d;
       const b = this.builds.get(Math.floor((z.y + uy * (z.r + 5)) / T) * W + Math.floor((z.x + ux * (z.r + 5)) / T));
       if (b) {
-        if (bite()) this.hurtBuild(b, def.dmg * this.mode.hit);
+        if (def.rush) boom(); else if (bite()) this.hurtBuild(b, def.dmg * this.mode.hit);
         continue;
       }
       const v = z.speed * (z.crawl ? CRAWL.speed : 1) * (this.level.isWet(Math.floor(z.x / T), Math.floor(z.y / T)) ? S.WADE : 1) * DT; z.x += ux * v; z.y += uy * v;

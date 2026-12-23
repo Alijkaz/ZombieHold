@@ -21,6 +21,7 @@ const T = {
   box_open: { f: ['box_open'], v: 0.6, vary: 0.02, echo: 0.15, far: 1.5 }, box: { f: ['box'], v: 0.32, vary: 0, echo: 0.2, far: 1.5 }, box_done: { f: ['box_done'], v: 0.4, vary: 0, echo: 0.3, far: 1.5 }, box_close: { f: ['box_close'], v: 0.75, echo: 0.1, far: 1.5 },
   shell: { f: ['shell'], v: 1.1, vary: 0.08 }, pump: { f: ['pump'], v: 0.85 }, casing: { f: ['casing1', 'casing2', 'casing3'], v: 0.5, vary: 0.1, gap: 90, minor: true }, hull: { f: ['hull'], v: 0.45, minor: true },
   groan: { f: ['groan1', 'groan2', 'groan3', 'groan4', 'groan5', 'groan6'], v: 0.55, vary: 0.12, echo: 0.12 }, growl: { f: ['growl', 'groan5'], v: 0.75, vary: 0.1, echo: 0.1, gap: 900 },
+  clown: { f: ['clown1', 'clown2', 'clown3', 'clown4'], v: 0.5, vary: 0.12, echo: 0.2, gap: 180 }, honk: { f: ['honk'], v: 0.55, vary: 0.08, echo: 0.2, gap: 50, far: 1.5 }, clowns: { f: ['clowns'], v: 0.45, vary: 0, echo: 0.3, gap: 3000 },
   laugh: { f: ['laugh'], v: 0.9, vary: 0, echo: 0.45, gap: 3000 },
   dig: { f: ['grass1', 'grass3', 'fall1'], v: 0.9, r: 0.55, vary: 0.15, gap: 120, far: 1.6 },
   zhurt: { f: ['zhurt1', 'zhurt2'], v: 0.45, vary: 0.12, gap: 160 }, zdie: { f: ['zdie1', 'zdie2', 'zhurt1'], v: 0.6, vary: 0.12, gap: 70, echo: 0.1 }, chomp: { f: ['chomp'], v: 0.7, vary: 0.08, gap: 80 },
@@ -108,8 +109,8 @@ export class Sound {
     }
     const now = performance.now();
     if (now > this.nextGroan && s.zombies.length) { // the closer they are, the more you hear them
-      const near = s.zombies.filter((z) => Math.hypot(z.x - s.x, z.y - s.y) < 620); this.nextGroan = now + (260 + Math.random() * 900) / (1 + near.length / 25);
-      if (near.length) { const z = near[(Math.random() * near.length) | 0], close = Math.hypot(z.x - s.x, z.y - s.y) < 170; this.play(close && Math.random() < 0.5 ? 'growl' : 'groan', { x: z.x, y: z.y, h: 40, r: [1, 1.22, 0.68, 0.82][z.type], v: z.type === 2 ? 1.4 : 1 }); }
+      const near = s.zombies.filter((z) => Math.hypot(z.x - s.x, z.y - s.y) < 620); this.nextGroan = now + (260 + Math.random() * 900) / (1 + near.length / 25) / (near.some((z) => z.type === 4) ? 2.5 : 1);
+      if (near.length) { const z = near[(Math.random() * near.length) | 0], close = Math.hypot(z.x - s.x, z.y - s.y) < 170; this.play(z.type === 4 ? 'clown' : close && Math.random() < 0.5 ? 'growl' : 'groan', { x: z.x, y: z.y, h: 40, r: [1, 1.22, 0.68, 0.82, 1][z.type], v: z.type === 2 ? 1.4 : 1 }); }
     }
     if (me.hp < 35 && !me.dead && now > this.beat) { this.beat = now + 620 + me.hp * 12; this.thump(c.currentTime, 0.7); this.thump(c.currentTime + 0.17, 0.45); } // heartbeat when nearly dead
   }

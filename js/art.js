@@ -11,9 +11,9 @@ const EYE = [2.6, 0.22, 0.08]; // brighter than white: glows in the dark
 const spike = (s, a, b, r, c, e = c, n = 3) => s.tube([[...a, r], [...b, 0]], n, c, e);
 const finger = (s, x, y, z, len, curl, r, c, e = c) => s.tube([[x, y, z, r], [x + len * 0.55, y - curl * 0.25, z, r * 0.8], [x + len, y - curl, z, 0]], 3, c, e);
 
-// ---------- zombies, t = type: 0 walker, 1 runner, 2 brute, 3 bloater ----------
-export const ZSKIN = ['#8aa85c', '#c0a548', '#7d93a6', '#a3b53c'];
-const SKIN = ['#7f9560', '#b39a52', '#76858c', '#94a045'].map(hex), ZCLOTH = ['#52667a', '#8a3527', '#3b3248', '#6e6638'], ZPANTS = ['#3d372f', '#2f3a4d', '#26222c', '#3b3826'];
+// ---------- zombies, t = type: 0 walker, 1 runner, 2 brute, 3 bloater, 4 clown ----------
+export const ZSKIN = ['#8aa85c', '#c0a548', '#7d93a6', '#a3b53c', '#e8e0d2'];
+const SKIN = ['#7f9560', '#b39a52', '#76858c', '#94a045', '#dcd5c6'].map(hex), ZCLOTH = ['#52667a', '#8a3527', '#3b3248', '#6e6638', '#d8a52c'], ZPANTS = ['#3d372f', '#2f3a4d', '#26222c', '#3b3826', '#6a3a94'];
 const PUS = [1.25, 1.2, 0.2];
 
 // torn hole with ribs or guts showing, on the surface at (x, y, z)
@@ -68,6 +68,14 @@ const BODY = [
     for (const [a, b] of [[[15.4, 26, -2], [13, 28.6, -6.4]], [[16, 22, 1.6], [13.4, 19, 5.6]], [[15.8, 23.6, -1], [13.8, 21.6, -7]]]) spike(s, a, b, 0.55, '#6d5a4a', '#5e7440');
     return s.shade((x, y) => 0.66 + 0.34 * clamp((y - 14) / 13));
   },
+  () => { // clown: a baggy suit, half yellow and half purple, pompons, a ruff, all of it stained
+    const s = new Shape(seeded(15)), k = SKIN[4], a = ZCLOTH[4], b = '#7a42a8', red = '#c4261d', suit = (j) => (j < 4 ? a : b), dirty = (j) => (j === 0 || j === 7 ? mix(suit(j), BLOOD, 0.45) : suit(j));
+    s.loft([{ y: 14, a: 4.6, b: 6.4, c: ZPANTS[4] }, { y: 18, x: 0.3, a: 6.4, b: 8, c: suit, e: dirty }, { y: 22.5, x: 0.9, a: 6.6, b: 8, c: dirty }, { y: 28, x: 2, a: 5.4, b: 7.8, c: suit }, { y: 32, x: 2.8, a: 4.4, b: 7.8, c: suit }, { y: 34.2, x: 3, a: 3, b: 4.6, c: suit }], 8, { cap: 'ab' });
+    for (const [y, x] of [[30, 7.4], [25.4, 7.7], [20.6, 7.3]]) s.blob(x, y, 0, 1.6, 1.6, 1.6, red, { detail: 0, rough: 0.2 });
+    for (let i = 0; i < 12; i++) { const q = (i / 12) * 6.283; s.box(4.4, 0.9, 3.4, 3.1 + Math.cos(q) * 4.2, 34.2 + (i % 2) * 0.9, Math.sin(q) * 4.8, i % 2 ? '#efe7d6' : red, { rot: [0, -q, -0.2] }); } // ruff
+    s.loft([{ y: 33, x: 3, a: 2.6, b: 2.7, c: k }, { y: 36.6, x: 3.3, a: 2.2, b: 2.3, c: k }], 7, { cap: 'b' }); s.box(0.6, 6, 2.4, 6.8, 27.4, 3, GORE, { rot: [0.4, 0, -0.1] });
+    return s.shade((x, y) => 0.72 + 0.28 * clamp((y - 14) / 13));
+  },
 ];
 export const zBody = (t) => model([BODY[t]().part()]);
 
@@ -109,6 +117,13 @@ const HEAD = [
     s.tube([[6.6, 0.8, 0.4, 0.9], [7.2, -1.6, 0.6, 0.7], [6.8, -4, 0.5, 0]], 4, PUS, lit(PUS, 0.6)); boil(s, -0.6, 8.4, 3.4, 1.9, k, [-0.4, 0.6, 0.7]);
     for (const [x, z, l] of [[0, 1.6, 3], [-0.6, -1, 3.4]]) spike(s, [x, 9.6, z], [x - l, 10.4, z * 1.4], 0.6, '#3a3524'); return s;
   },
+  () => { // clown: white face, a painted grin with far too many teeth in it, a red nose, two tufts of hair and a tiny hat
+    const s = new Shape(seeded(25)), k = SKIN[4], red = '#d0211a'; skull(s, k, { wide: 4.7, jaw: 2.4, x: 1.9, teeth: 7 });
+    s.blob(7.3, 5, 0, 1.7, 1.6, 1.7, red, { detail: 1, rough: 0.05 }); s.box(0.7, 0.9, 5, 6.3, -0.9, 0, red, { skip: '-x' }); // nose, lower lip
+    for (const e of [-1, 1]) { s.box(0.7, 4.6, 1, 5.8, 2.2, e * 3, red, { rot: [e * -0.35, -e * 0.4, 0], skip: '-x' }); s.box(0.5, 2.6, 0.9, 6.5, 9, e * 1.9, '#2f7fd0', { rot: [0, -e * 0.25, 0], top: 0.3, skip: '-x' }); s.box(0.5, 1.9, 0.8, 6.2, 3.9, e * 2.1, '#2f7fd0', { rot: [3.14, -e * 0.3, 0], top: 0.2, skip: '-x' }); // painted cheeks and eyes
+      for (const [x, y, z, r] of [[0.4, 8, 5.6, 3.1], [-1.4, 5.4, 5.8, 2.7], [1.2, 10.4, 4.2, 2.4], [-2.6, 8.6, 4, 2.8]]) s.blob(x, y, e * z, r, r, r, e > 0 ? '#e8641c' : '#3fae3a', { detail: 0, rough: 0.3 }); }
+    s.box(5, 0.6, 5, 1.6, 10.8, 1, '#2a1d3a', { rot: [0.16, 0, 0] }); s.loft([{ y: 11, x: 1.6, z: 1, a: 1.9, b: 1.9, c: '#4a2c6e' }, { y: 15, x: 1.4, z: 1.6, a: 1.5, b: 1.5, c: '#4a2c6e' }], 6, { cap: 'b' }); s.box(3.9, 0.9, 3.9, 1.6, 11.8, 1.1, '#e0b030'); return s;
+  },
 ];
 export const zHead = (t) => model([HEAD[t]().part()]); // turns around the neck at (3, 35)
 
@@ -122,6 +137,7 @@ const ARM = [
     s.box(3.8, 1.8, 1.8, 18.8, -1.8, -3, kd, { rot: [0, 0.5, 0], skip: '-x' }); spike(s, [7, -3, 0], [3.4, -6, 0], 1.3, k, BONE); s.box(5, 0.5, 1.2, 3, 4.1, 0.6, GORE, { rot: [0, 0.4, 0], skip: '-y' }); return s;
   },
   () => { const s = new Shape(seeded(34)); arm(s, SKIN[3], 1.22, 3.2, ZCLOTH[3], 5); boil(s, 9.6, 1.8, 1.2, 1.7, SKIN[3], [0, 1, 0.3]); return s; },
+  () => { const s = new Shape(seeded(35)); arm(s, SKIN[4], 0.95, 3.6, '#e0b030', 11); for (let i = 0; i < 7; i++) { const q = (i / 7) * 6.283; s.box(1.4, 2, 2, 11.6, -0.6 + Math.cos(q) * 3, Math.sin(q) * 3, i % 2 ? '#efe7d6' : '#c4261d', { rot: [q, 0, 0] }); } return s; }, // clown: a frilly cuff
 ];
 function arm(s, k, w, claw, cloth, len) { // shoulder at 0, wrist at 15, fingers beyond
   const kd = lit(k, 0.68), bl = mix(k, BLOOD, 0.7);
@@ -133,12 +149,13 @@ function arm(s, k, w, claw, cloth, len) { // shoulder at 0, wrist at 15, fingers
 }
 export const zArm = (t) => model([ARM[t]().part()]); // reaches along +x from the shoulder
 export const zLeg = (t) => { // hangs from the hip at y = 0
-  const s = new Shape(seeded(41 + t)), k = SKIN[t], p = ZPANTS[t], pd = lit(p, 0.6), kd = lit(k, 0.62), w = [1, 0.84, 1.3, 1.24][t], shoe = ['#2a211a', 0, '#1d1a18', '#2f2a20'][t], tear = (j) => [0.8, -1.4, 0.6, -0.8, 1.6, -1][j];
+  const s = new Shape(seeded(41 + t)), k = SKIN[t], p = ZPANTS[t], pd = lit(p, 0.6), kd = lit(k, 0.62), w = [1, 0.84, 1.3, 1.24, 1.15][t], shoe = ['#2a211a', 0, '#1d1a18', '#2f2a20', '#c4261d'][t], tear = (j) => [0.8, -1.4, 0.6, -0.8, 1.6, -1][j];
   const knee = { y: -7.6, x: 0.7, a: 2.4 * w, b: 2.3 * w };
   s.loft([{ y: 1.6, a: 3.3 * w, b: 3 * w, c: p }, { y: -3.4, x: 0.3, a: 3.2 * w, b: 2.9 * w, c: p, e: pd }, { ...knee, c: t === 1 ? k : pd, e: t === 1 ? k : p }, { y: -11, x: -0.2, a: (t === 1 ? 2.3 : 2.5) * w, b: 2.3 * w, c: t === 1 ? k : k, e: kd }, { y: -15, x: 0, a: 1.6 * w, b: 1.6 * w, c: kd }], 6);
   if (t === 1) s.loft([{ y: -3, x: 0.3, a: 3.6, b: 3.2, c: p, e: pd }, { y: -7, x: 0.7, a: 2.9, b: 2.8, c: 0, w: tear }], 6); else s.loft([{ y: -7, x: 0.6, a: 2.7 * w, b: 2.6 * w, c: p, e: pd }, { y: t === 0 ? -11.8 : -13, x: -0.1, a: 2.9 * w, b: 2.8 * w, c: 0, w: tear }], 6);
   if (shoe) { s.box(7.4 * Math.sqrt(w), 2.6, 4.6 * Math.sqrt(w), 1.4, -15.2, 0, shoe, { top: [0.66, 0.8], skip: '-y' }); s.box(3.4, 2.4, 3.6 * w, -0.4, -13.4, 0, shoe, { top: 0.9, skip: '-y+y' }); }
   else { s.box(5.6, 1.6, 3.2, 1.2, -15.7, 0, k, { top: [0.6, 0.8], skip: '-y' }); for (const z of [-1.1, 0, 1.1]) spike(s, [3.6, -15.8, z], [5.8, -16.3, z * 1.3], 0.65, k, '#3a2a1c'); } // barefoot
+  if (t === 4) { s.box(7, 3.2, 6, 7, -14.9, 0, shoe, { top: 0.72, skip: '-y' }); s.box(2.4, 1.2, 4, 3.4, -12.9, 0, '#f0e9d8'); for (const y of [-1, -4.6]) s.box(7.6, 1.5, 7.2, 0.3, y, 0, '#e0b030'); } // shoes far too long, striped trousers
   if (t === 0) s.box(1, 2.6, 2, 2.9, -8, 0.6, GORE, { top: 0.6, skip: '-x-y+y' }); if (t === 2) s.box(1.6, 4.4, 5, 3.2, -7.6, 0, '#4e4238', { top: 0.8, skip: '-x' });
   s.shade((x, y) => 0.62 + 0.38 * clamp((y + 17) / 12)); return model([s.part()]);
 };

@@ -45,7 +45,7 @@ const tilt = (x, y) => { const d = Math.hypot(x, y); return d < 1e-4 ? tiltQ.ide
 // then per side arm turned outwards and arm pitch (0 = level), both legs' swing, leg spread, flatness of the body. Limbs are posed relative to the ground, not to the body
 const mixp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), ease = (t, a = 0, b = 1) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const HIP = 16.5, STAND = [0, HIP, 0, 0, 0, 0, 0, 0.12, 0, 0.12, 0, 0, 0, 1];
-const LIE = [4.4, 4, 5.2, 7.2], FLAT = [1, 1, 0.9, 0.7]; // per type: height of the hip when lying down, and how flat the belly gets
+const LIE = [4.4, 4, 5.2, 7.2, 4.6], FLAT = [1, 1, 0.9, 0.7, 1]; // per type: height of the hip when lying down, and how flat the belly gets
 const shoulder = (hip, lean) => hip + 13.5 * Math.cos(lean) - 3 * Math.sin(lean), reach = (h) => -Math.asin(Math.max(-0.2, Math.min(0.95, (h - 1.5) / 21))); // arm pitch that puts the hand on the ground
 const lying = (t, side = 0) => { const h = LIE[t]; return [-7, h, 1.5, side * 0.2, side * 0.3, -0.75, 0.75 + side, reach(shoulder(h, 1.5)), 0.6 - side, reach(shoulder(h, 1.5)), -1.5, -1.5, 0.16, FLAT[t]]; };
 const DIG = [[0, -39, 0.6, -0.6], [0.2, -20, 0.85, -0.85], [0.3, -15.5, 0.9, -0.8], [0.5, -4, 0.72, -0.1], [0.58, -3, 0.95, -0.25], [0.77, 6, 0.8, 0.15], [0.9, 13, 0.5, 0.1], [1, HIP, 0, 0]]; // [how far, hip height, lean, head]: heave, rest, heave
@@ -56,7 +56,7 @@ function digPose(u, id) { // arms first, clawing at the air; they come down and 
   return [-13 * (1 - ease(u, 0.3, 0.58)), hip, lean, s * 0.3 * (1 - ease(u, 0.25, 0.55)) + Math.sin(u * 26 + id) * 0.09 * still, Math.sin(u * 17 + id) * 0.14 * still, head, ...arm(-1), ...arm(1), ...legs, 0, 1];
 }
 function crawlPose(t, p, bite, now) { // p = where in the stroke: an arm reaches far ahead, takes hold and pulls the body past its hand, then the other
-  const hip = LIE[t], lean = ([1.3, 1.28, 1.34, 1.43][t]) - bite * 0.14, down = reach(shoulder(hip, lean)), sw = Math.sin(p);
+  const hip = LIE[t], lean = ([1.3, 1.28, 1.34, 1.43, 1.3][t]) - bite * 0.14, down = reach(shoulder(hip, lean)), sw = Math.sin(p);
   const arm = (e) => { const u = (((p / 6.283 + (e > 0 ? 0.5 : 0)) % 1) + 1) % 1, back = ease(u, 0.6, 1), yaw = u < 0.6 ? 0.05 + (u / 0.6) * 1.3 : 1.35 - back * 1.3, lunge = Math.sin(now * 9 + e * 1.4); return [yaw * (1 - bite) + bite * (0.12 - lunge * 0.14), down + (1 - bite) * 0.6 * Math.sin(Math.PI * back) + bite * (0.32 + lunge * 0.4)]; };
   return [-7 + Math.sin(now * 9) * bite * 2.5, hip, lean, sw * 0.17 * (1 - bite), Math.cos(p) * 0.13 * (1 - bite), 0.02 + Math.sin(p * 2) * 0.06 + Math.sin(now * 9) * bite * 0.16, ...arm(-1), ...arm(1), -1.5 + sw * 0.05, -1.5 - sw * 0.05, 0.14 + sw * 0.05, FLAT[t]];
 }
@@ -195,12 +195,19 @@ export class View {
   quake(x, y, s) { this.shake = s; this.shakeAt = { x, y }; }
   boom(x, y, r) {
     if (r > 100) { this.quake(x, y, 0.4); this.spray(x, y, 26, '#4a4238', 330); this.blood[this.bloodAt] = compose(x, 0.5, y, 0, 0, 0, 34, 1, 34); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true; } this.booms.push({ x, y, r, life: 0.35, c: '#ff8a35' }); this.blast.position.set(x, 50, y); this.blast.intensity = 160; this.spray(x, y, 10, '#5a5046', 220); }
-  pop(x, y) { // a bloater bursts
-    this.quake(x, y, 0.25); this.booms.push({ x, y, r: S.BURST.radius, life: 0.35, c: '#9fc92e' }); for (const [n, c, v] of [[26, '#a9c234', 300], [16, '#6d7d22', 240], [14, '#7a1a14', 260]]) this.spray(x, y, n, c, v, 26);
+  pop(x, y, type) { // a bloater bursts, or a clown: confetti and what's left of it
+    this.quake(x, y, 0.25);
+    if (type === 4) {
+      this.booms.push({ x, y, r: S.BURST[4].radius, life: 0.35, c: '#ff8a35' }); this.blast.position.set(x, 50, y); this.blast.intensity = 140; this.spray(x, y, 12, '#7a1a14', 240, 26);
+      for (const c of ['#ff4fa8', '#ffd23e', '#3ec9ff', '#7be04a', '#b46cff']) { this.spray(x, y, 9, c, 280, 34, 0.7); this.smoke.puff(x + (Math.random() - 0.5) * 50, 20, y + (Math.random() - 0.5) * 50, { color: c, size: 15, up: 30, life: 1.1 }); }
+      return;
+    }
+    this.booms.push({ x, y, r: S.BURST[3].radius, life: 0.35, c: '#9fc92e' }); for (const [n, c, v] of [[26, '#a9c234', 300], [16, '#6d7d22', 240], [14, '#7a1a14', 260]]) this.spray(x, y, n, c, v, 26);
     for (let i = 0; i < 9; i++) this.smoke.puff(x + (Math.random() - 0.5) * 60, 16, y + (Math.random() - 0.5) * 60, { color: '#a7bd4a', size: 22, up: 18, life: 1.6 });
   }
   die(x, y, type, id, a = 0, push = 1, head = 0) { // the body goes down the way the shot pushed it; explosions throw it
     const st = this.zs.get(id) || this.fresh(type, a + Math.PI), soft = 14 / ZOMBIES[type].r, blast = push >= 2, fa = blocked(this.level, x, y, a) ? a + Math.PI : a; // no room to fall that way: drop towards the shooter
+    if (type === 4) { this.corpses.push({ id, gone: true, t: 0 }); return; } // nothing left, see pop
     const low = st.pose; if (low && !blast) push *= 0.3; // already on (or in) the ground: it slumps
     this.corpses.push({ id, type, st, low, x, y, a, fa, h: 0, t: 0, side: Math.random() - 0.5, back: Math.cos(fa - st.a) < 0 ? 1 : -1, v: (blast ? push * 65 : low ? push * 45 : 25 + push * 45) * soft * (low && !st.crawl && !blast ? 0 : 1), vh: blast ? push * 62 * soft : 0, spin: blast ? (Math.random() - 0.5) * 8 : 0, nohead: head }); if (this.corpses.length > 60) this.corpses.shift();
     if (head) { const h = low ? Math.max(6, st.top || 0) * 0.8 : ZOMBIES[type].h * 0.86; this.spray(x, y, 7, Art.ZSKIN[type], 120, h); this.spray(x, y, 9, '#7a1a14', 150, h); this.jet(x, y, h, a, 10, 240); }
@@ -272,7 +279,7 @@ export class View {
       m.body.setMatrixAt(i, rootM);
       for (const e of [0, 1]) {
         const side = e ? 1 : -1;
-        m.arm.setMatrixAt(i * 2 + e, compose(3, 30, side * 9, 0, side * flail * -0.7, 0.12 + sw * side * 0.15 + bite - flail * 0.6).premultiply(rootM)); m.leg.setMatrixAt(i * 2 + e, compose(0, 16.5, side * 4.5, 0, 0, sw * side * 0.6 * (1 - st.still)).premultiply(rootM));
+        m.arm.setMatrixAt(i * 2 + e, compose(3, 30, side * 9, 0, side * flail * -0.7, (z.type === 4 ? 0.85 + Math.sin(t * 15 + z.id + side * 1.3) * 0.65 : 0.12) + sw * side * 0.15 + bite - flail * 0.6).premultiply(rootM)); m.leg.setMatrixAt(i * 2 + e, compose(0, 16.5, side * 4.5, 0, 0, sw * side * 0.6 * (1 - st.still)).premultiply(rootM));
       }
       const headM = compose(3, 35, 0, st.roll, 0, st.nod).premultiply(rootM); m.head.setMatrixAt(i, headM); this.drawWounds(st, rootM, headM);
       this.tint(m, i, 1 + st.hit * 0.9);
@@ -280,7 +287,7 @@ export class View {
     }
     this.corpses = this.corpses.filter((c) => (c.t += dt) < 3);
     for (const c of this.corpses) { // topple over, lie there, sink away
-      const m = this.zm[c.type], i = n[c.type]; if (i >= MAX_Z) continue; n[c.type]++;
+      if (c.gone) continue; const m = this.zm[c.type], i = n[c.type]; if (i >= MAX_Z) continue; n[c.type]++;
       const f = Math.min(1, c.t / 0.42), fall = f * f * 1.5, k = (ZOMBIES[c.type].r / 14) * (c.type === 2 ? 1.2 : 1), flop = Math.min(1, c.t / 0.6), st = c.st;
       if (c.v > 1) { const x = c.x + Math.cos(c.a) * c.v * dt, y = c.y + Math.sin(c.a) * c.v * dt; if (blocked(this.level, x, y, c.a) || blocked(this.level, x, y, c.fa)) c.v = 0; else { c.x = x; c.y = y; } c.v *= Math.exp(-dt * (c.h > 0 ? 0.6 : 5)); }
       if (c.vh || c.h > 0) { c.vh -= 480 * dt; c.h += c.vh * dt; if (c.h <= 0) { c.h = c.vh = c.spin = 0; } } st.tw += c.spin * dt;

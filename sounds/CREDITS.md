@@ -71,10 +71,17 @@ All recordings come from Freesound and are released under **CC0 1.0 (public doma
 | `metal` | MetalClank2 by Oddworld | https://freesound.org/people/Oddworld/sounds/171246/ |
 | `wood1`, `wood2` | Outside Hammer by sgrowe | https://freesound.org/people/sgrowe/sounds/342542/ |
 | `cash` | Cash Register Purchase by Zott820 | https://freesound.org/people/Zott820/sounds/209578/ |
+| `clown1` | Shrieking Laughter by plasterbrain | https://freesound.org/people/plasterbrain/sounds/243022/ |
+| `clown2` | Horror scream (high-pitched voice) by joseppujol | https://freesound.org/people/joseppujol/sounds/221547/ |
+| `clown3` | multiple clown laughs by frown24 | https://freesound.org/people/frown24/sounds/732921/ |
+| `clown4` | Euphoric man/boy yell by joseppujol | https://freesound.org/people/joseppujol/sounds/221548/ |
+| `honk` | Honk! (Vintage Bicycle Horn) by Breviceps | https://freesound.org/people/Breviceps/sounds/468441/ |
+| `clowns` (laugh at the end) | Clown Laugh.wav by akapastels | https://freesound.org/people/akapastels/sounds/697898/ |
 | `laugh` | Evil Laugh by balloonhead | https://freesound.org/people/balloonhead/sounds/362330/ |
 | `siren` | air_raid.R.wav by torn.rugged.audio.35 | https://freesound.org/people/torn.rugged.audio.35/sounds/45933/ |
 | `night` | Crickets and a Light Wind by JoelMcDaniel | https://freesound.org/people/JoelMcDaniel/sounds/829764/ |
 
 Processing: made from the Freesound previews, cut to single events, faded, peak-normalized and converted to mono MP3. `laugh` is pitched down with a deeper copy underneath. `night` is a seamless loop stored twice in a row; the game loops the middle so encoder padding is never heard.
 `awp`, `box_open` and `box_close` are layered from several recordings. `box` (the mystery box tune) and the notes of `box_done` are our own composition, synthesized as a music box.
+`clown1` to `clown4` are pitched up a little, softened around 3 kHz and levelled to each other. The organ in `clowns` is our own composition, synthesized.
 The hit marker tick and the heartbeat are synthesized in `js/sound.js`.

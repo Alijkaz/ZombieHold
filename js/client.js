@@ -154,7 +154,7 @@ function onEvent(e) {
   else if (k === 'bounce') snd.play('bounce', { x: e[1], y: e[2], h: e[3] });
   else if (k === 'throw') { if (e[1] !== myId) { const p = cur.pm.get(e[1]); if (p) snd.play('toss', { x: p[2], y: p[3], h: 40 }); } }
   else if (k === 'hurt') view.hurt(...e.slice(1));
-  else if (k === 'die') { view.die(...e.slice(1)); const r = [1, 1.2, 0.7, 0.85][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
+  else if (k === 'die') { view.die(...e.slice(1)); if (e[3] === 4) return; const r = [1, 1.2, 0.7, 0.85][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
   else if (k === 'rise') { view.rise(...e.slice(1)); snd.play('dig', { x: e[1], y: e[2], h: 2 }); }
   else if (k === 'fell') { view.fell(...e.slice(1)); const at = { x: e[1], y: e[2], h: 4, r: e[3] === 2 ? 0.75 : 1 }; snd.play('zhurt', at); snd.play('fall', { ...at, delay: 0.3 }); }
   else if (k === 'up') { const at = { x: e[1], y: e[2], h: 15 }; snd.play('hammer', at); snd.play('metal', { ...at, delay: 0.12, v: 0.7 }); }
@@ -163,7 +163,8 @@ function onEvent(e) {
   }
   else if (k === 'punch') { const at = { x: CORE.x - CORE.w / 2, y: CORE.y, h: 30 }; if (e[2]) { snd.play('rifle_rack', at); snd.play('cannon', { ...at, v: 0.35, r: 1.6 }); view.punched(); } else { snd.play('rifle_out', at); for (let i = 0; i < 6; i++) snd.play(i % 2 ? 'hammer' : 'metal', { ...at, delay: 0.4 + i * 0.5, r: 0.8 + i * 0.07, key: 'pp' + i }); } }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
-  else if (k === 'pop') { view.pop(e[1], e[2]); snd.play('blast', { x: e[1], y: e[2], h: 20, v: 0.5, r: 1.35 }); snd.play('chomp', { x: e[1], y: e[2], r: 0.6 }); }
+  else if (k === 'clowns') snd.play('clowns', { delay: 0.6 });
+  else if (k === 'pop') { view.pop(...e.slice(1)); snd.play('blast', { x: e[1], y: e[2], h: 20, v: 0.5, r: 1.35 }); if (e[3] === 4) snd.play('honk', { x: e[1], y: e[2], h: 30, delay: 0.05 }); else snd.play('chomp', { x: e[1], y: e[2], r: 0.6 }); }
   else if (k === 'fit') { snd.play('metal', { x: CORE.x, y: CORE.y, v: 1.5 }); snd.play('hammer', { delay: 0.25 }); }
   else if (k === 'buy') { const p = cur.pm.get(e[1]); snd.play('rifle_rack', e[1] === myId ? {} : p ? { x: p[2], y: p[3] } : {}); if (e[1] === myId) snd.play('cash'); }
   else if (k === 'core') { view.quake(CORE.x, CORE.y, 0.3); snd.play('core', CORE); }
@@ -527,7 +528,7 @@ function drawRadar(s) {
   c.translate(R, R); c.rotate(-look.a - Math.PI / 2); c.scale(k, k); c.translate(-s.x, -s.y); c.drawImage(rmap, 0, 0, W * T, H * T);
   c.fillStyle = '#ffb52e'; for (const i of builds.keys()) c.fillRect((i % W) * T + 5, Math.floor(i / W) * T + 5, 30, 30);
   const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
-  for (const z of s.zombies) dot(z.x, z.y, z.type === 2 ? 26 : 16, '#ff3b28'); for (const p of s.players) if (!p.me && !p.dead) dot(p.x, p.y, 20, View.color(p.id));
+  for (const z of s.zombies) dot(z.x, z.y, z.type === 2 ? 26 : 16, z.type === 4 ? '#ff5fd0' : '#ff3b28'); for (const p of s.players) if (!p.me && !p.dead) dot(p.x, p.y, 20, View.color(p.id));
   const b = level.boxes[cur.bx.findIndex((q) => q[0] !== 3)]; if (b) { const dx = b.x - s.x, dy = b.y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 34, '#170b26'); dot(s.x + dx * f, s.y + dy * f, 25, '#b07cff'); } // the mystery box that works now, kept on the edge when far away
   for (const p of s.players) { const t = (s.now - (helps.get(p.id) ?? -1e9)) / 3000; if (t < 1 && !p.me) { c.strokeStyle = `rgba(255,216,74,${1 - t})`; c.lineWidth = 14; c.beginPath(); c.arc(p.x, p.y, 30 + ((t * 3) % 1) * 130, 0, 7); c.stroke(); } } // someone called for help
   if (cur.ph === 'prep') { const dx = shopNow().x - s.x, dy = shopNow().y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 44, '#1b1204'); dot(s.x + dx * f, s.y + dy * f, 32, '#ffb52e'); } // the shop, kept on the edge when far away
