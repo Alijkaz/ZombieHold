@@ -48,7 +48,7 @@
   const PUNCHED = TUNED.map((all, i) => all.map((g) => ({ ...g, name: PUNCH.names[i], dmg: g.dmg * PUNCH.dmg, mag: Math.round(g.mag * PUNCH.mag), spare: Math.round(g.spare * PUNCH.spare) })));
   const gunOf = (i, n, punched) => (punched ? PUNCHED : TUNED)[i][n || 0]; // gun i after n upgrades
   // Mystery boxes: pay, watch the guns go by for `spin` seconds, then take the one it stops at within `hold` seconds. Only a gun you don't have. wall = how often a gun that also hangs on a wall comes out. top = how high you stand on it
-  const BOX = { cost: 950, spin: 4, hold: 12, range: 90, top: 24, wall: 6 };
+  const BOX = { cost: 950, spin: 4, hold: 12, range: 90, top: 24, wall: 6, stay: 3, move: 0.3, away: 3.5 }; // only one box works at a time: after `stay` spins each one has a `move` chance to send it elsewhere, which takes `away` seconds
   const RACK = 85; // how close you must be to a gun on a wall to buy it. Works during waves too
   // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
   // fuse in s, dmg at the centre (edge = 35%)
@@ -80,17 +80,17 @@
   // fall = chance to lose its legs and crawl on, see CRAWL
   // hunt = chance that one goes for the nearest turret or cannon instead of the car
   const ZOMBIES = [
-    { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, bite: 30, cash: 10, fall: 0.4, hunt: 0.25 },
-    { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, bite: 25, cash: 12, fall: 0.4, hunt: 0.25 },
-    { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, bite: 80, cash: 50, fall: 0.2, hunt: 0.5 },
-    { name: 'bloater', r: 17, h: 56, hp: 90, speed: 62, dmg: 12, bite: 30, cash: 14, fall: 0.25, hunt: 0.3 },
+    { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, bite: 30, cash: 10, fall: 0.05, hunt: 0.25 },
+    { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, bite: 25, cash: 12, fall: 0.05, hunt: 0.25 },
+    { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, bite: 80, cash: 50, fall: 0.03, hunt: 0.5 },
+    { name: 'bloater', r: 17, h: 56, hp: 90, speed: 62, dmg: 12, bite: 30, cash: 14, fall: 0.04, hunt: 0.3 },
   ];
 
   // Zombies dig themselves out of the ground around the gates. RISE = how long that takes (s): they can be shot, but don't walk or bite yet
   const RISE = 1.8;
-  // Once a zombie's health drops below `below` it may go down (its `fall` chance; `legs` when that shot hit the legs, under `knee` * h) and crawl.
+  // Once a zombie's health drops below `below` it may go down (its `fall` chance; `legs` when a grenade or a shot in the legs, under `knee` * h, did it) and crawl. It rolls once for each of the two.
   // h, speed = shares of its own height and speed while crawling, down = seconds it lies still first
-  const CRAWL = { below: 0.6, legs: 0.75, knee: 0.36, h: 0.42, speed: 0.45, down: 0.9 };
+  const CRAWL = { below: 0.6, legs: 0.25, knee: 0.36, h: 0.42, speed: 0.45, down: 0.9 };
   // A bloater bursts when it dies: damage at its centre (edge = 35%) to players, buildings, the car and other zombies
   const BURST = { radius: 95, player: 55, build: 70, core: 25, zombie: 130 };
   const WADE = 0.55; // how fast you and the zombies get through water

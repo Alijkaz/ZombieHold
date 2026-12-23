@@ -68,6 +68,12 @@ function shape(i) {
   if (shapes[i] || !GUNS[i]) return shapes[i]; const geo = gunGeometry(i), size = new THREE.Vector3(), c = new THREE.Vector3(); geo.computeBoundingBox(); geo.boundingBox.getSize(size); geo.boundingBox.getCenter(c); geo.translate(-c.x, -c.y, -c.z);
   return (shapes[i] = { geo, k: Math.min(47 / size.x, 27 / size.y) });
 }
+function bear() { // out of luck: an old teddy bear, and the box moves on
+  if (shapes.bear) return shapes.bear; const s = new Shape(seeded(9), 0.08), fur = '#8a5f3c', pale = '#c79f72';
+  s.box(13, 14, 10, 0, 0, 0, fur, { top: 0.8 }); s.box(8, 9, 1, 0, -0.5, 5, pale); s.box(13, 11, 11, 0, 12.5, 0, fur, { top: 0.85 }); s.box(6, 4.5, 3, 0, 10.6, 6, pale); s.box(2.4, 1.6, 1, 0, 12.2, 7.6, '#1c1512');
+  for (const k of [-1, 1]) { s.box(5, 5, 3, k * 6, 18.6, 0, fur); s.box(2.8, 2.8, 0.6, k * 6, 18.6, 1.7, pale); s.box(1.8, 1.8, 0.8, k * 3, 14.6, 5.4, k < 0 ? '#1c1512' : '#b3261e'); s.box(4.6, 11, 5, k * 8.6, 1.5, 1, fur, { rot: [0, 0, k * 0.6] }); s.box(5.6, 5.6, 11, k * 4, -7, 5, fur); s.box(4, 4, 0.6, k * 4, -7, 10.7, pale); }
+  return (shapes.bear = { geo: s.part().g, k: 1 });
+}
 const STEPS = 30, flick = (left) => STEPS * (1 - Math.max(0, left / BOX.spin) ** 2.3); // how many guns have gone by: fast at first, then slower and slower
 
 const m = new THREE.Matrix4(), turn = new THREE.Matrix4(), col = new THREE.Color(), size = new THREE.Vector3();
@@ -81,39 +87,39 @@ export class Boxes {
   }
   set(boxes = []) { // a new level
     for (const o of this.list) this.scene.remove(o.gun); this.known = false; this.lampOn = -1; this.lamp.intensity = 0; for (const p of this.sparks) p.t = 0;
-    this.list = boxes.slice(0, MAX).map((b, i) => { const gun = new THREE.Mesh(this.crate.geometry, gunMat), o = { x: b.x, y: b.y, turn: Math.PI / 2 - b.face, gun, i, state: 0, left: 0, open: 0, v: 0, wait: 0, glow: 0, size: 0, flash: 0, step: -1, mote: 0 }; gun.visible = false; gun.rotation.y = o.turn; this.scene.add(gun); this.crate.setMatrixAt(i, m.makeRotationY(o.turn).setPosition(b.x, 0, b.y)); return o; });
+    this.list = boxes.slice(0, MAX).map((b, i) => { const gun = new THREE.Mesh(this.crate.geometry, gunMat), o = { x: b.x, y: b.y, turn: Math.PI / 2 - b.face, gun, i, state: 0, left: 0, open: 0, v: 0, wait: 0, glow: 0, here: 1, size: 0, flash: 0, step: -1, mote: 0 }; gun.visible = false; gun.rotation.y = o.turn; this.scene.add(gun); this.crate.setMatrixAt(i, m.makeRotationY(o.turn).setPosition(b.x, 0, b.y)); return o; });
     this.crate.count = this.lid.count = this.front.count = this.top.count = this.pour.count = this.pillar.count = this.list.length; this.crate.instanceMatrix.needsUpdate = true;
     this.front.instanceMatrix.copy(this.crate.instanceMatrix); this.pour.instanceMatrix.copy(this.crate.instanceMatrix); this.front.instanceMatrix.needsUpdate = this.pour.instanceMatrix.needsUpdate = true;
   }
   spark(o, h, speed, s, life) { const p = this.sparks[this.next], a = Math.random() * 6.28, w = Math.random() * 0.8 + 0.2; this.next = (this.next + 1) % SPARKS; p.x = o.x + (Math.random() - 0.5) * 44; p.y = o.y + (Math.random() - 0.5) * 12; p.h = h + (Math.random() - 0.5) * 10; p.vx = Math.cos(a) * speed * w; p.vy = Math.sin(a) * speed * w; p.vh = 14 + Math.random() * speed; p.life = p.t = life * (0.6 + Math.random() * 0.6); p.s = s * (0.6 + Math.random() * 0.8); }
   burst(o, h, n) { for (let i = 0; i < n; i++) this.spark(o, h, 46, 2.2, 0.7); }
 
-  // boxes = [{ state, gun, left }] from the game, or nothing: then all are closed
+  // boxes = [{ state, gun, left }] from the game, or nothing: then all are closed. State 3 is closed too, but without any light
   draw({ boxes, dt, now }, cam, night) {
     if (!this.list.length) return; const snap = !!boxes && !this.known; this.known = !!boxes; const cx = cam.position.x, cz = cam.position.z;
     if (boxes && now > this.warm) { this.warm = now + 250; for (let i = 0; i < GUNS.length; i++) if (!shapes[i]) { shape(i); break; } } // get the guns ready one by one, so opening a box doesn't stutter
     let lamp = -1, best = 1e9; own.value = 1.3 - night * 0.9; gunMat.color.setScalar(1 - night * 0.6);
     for (const o of this.list) {
-      const b = boxes && boxes[o.i], state = b ? b.state : 0;
+      const b = boxes && boxes[o.i], here = b && b.state === 3 ? 0 : 1, state = b && here ? b.state : 0; o.here = snap ? here : o.here + (here - o.here) * Math.min(1, dt * 3);
       if (state !== o.state) { // something happened
-        if (!snap && o.gun.visible && !state) { this.burst(o, o.gun.position.y, 16); o.wait = 0.22; } if (!snap && state === 2) { this.burst(o, UP, 12); o.flash = 1; o.pop = 1; } if (state === 1) o.step = -1; o.state = state; if (b) o.left = b.left;
+        if (!snap && o.gun.visible && !state) { this.burst(o, o.gun.position.y, 16); o.wait = 0.22; } if (!snap && (state === 2 || state === 4)) { this.burst(o, UP, 12); o.flash = 1; o.pop = 1; } if (state === 1) o.step = -1; o.state = state; if (b) o.left = b.left;
       }
       if (b) { o.left -= dt; if (Math.abs(o.left - b.left) > 0.3) o.left = b.left; else o.left += (b.left - o.left) * Math.min(1, dt * 6); } // runs smoothly between two messages
-      if (snap) { o.open = state === 2 ? 1 : state ? ease(BOX.spin - o.left, 0, 0.5) : 0; o.v = 0; o.glow = o.open; o.wait = o.flash = 0; o.pop = 0; }
+      if (snap) { o.open = state === 1 ? ease(BOX.spin - o.left, 0, 0.5) : state ? 1 : 0; o.v = 0; o.glow = o.open; o.wait = o.flash = 0; o.pop = 0; }
       // the lid is pushed up on a spring, and falls shut
       o.wait = Math.max(0, o.wait - dt); for (let t = Math.min(dt, 0.2); t > 0; t -= 0.01) { const d = Math.min(t, 0.01); if (state || o.wait) o.v += ((1 - o.open) * 130 - o.v * 14) * d; else o.v -= 13 * d; o.open += o.v * d; if (o.open < 0) { o.open = 0; o.v = o.v < -0.6 ? -o.v * 0.22 : 0; } }
       o.glow += ((state ? 1 : 0) - o.glow) * Math.min(1, dt * (state ? 7 : 5)); o.flash *= Math.exp(-dt * 4); o.pop = Math.max(0, (o.pop || 0) - dt * 5);
       this.drawGun(o, b, now, dt); if (state && (o.mote += dt * 9) > 1) { o.mote = 0; this.spark(o, 24, 10, 1.1, 1.6); }
 
-      const away = Math.hypot(cx - o.x, cz - o.y), near = 1 - ease(away, 700, 1700), pulse = 0.85 + Math.sin(now / 700 + o.i * 2) * 0.15 + o.glow * 0.4, shut = 1 - Math.min(1, o.open * 2.5);
+      const away = Math.hypot(cx - o.x, cz - o.y), near = (1 - ease(away, 700, 1700)) * o.here, pulse = 0.85 + Math.sin(now / 700 + o.i * 2) * 0.15 + o.glow * 0.4, shut = 1 - Math.min(1, o.open * 2.5);
       turn.makeRotationY(o.turn); m.makeRotationX(-Math.min(1.05, o.open) * 1.28).setPosition(0, HINGE[0], HINGE[1] + Math.min(1, o.open) * 6.4).premultiply(turn); m.elements[12] += o.x; m.elements[14] += o.y; this.lid.setMatrixAt(o.i, m); this.top.setMatrixAt(o.i, m);
       m.makeRotationY(Math.atan2(cx - o.x, cz - o.y)).setPosition(o.x, 0, o.y); this.pillar.setMatrixAt(o.i, m);
-      const say = (mesh, k) => mesh.setColorAt(o.i, col.setRGB(k, k, k)); say(this.front, near * pulse); say(this.top, near * pulse * (0.35 + shut * 0.65)); say(this.pour, Math.min(1, o.open) * near * (o.glow * (0.85 + Math.sin(now / 90 + o.i) * 0.04) + o.flash * 0.6)); say(this.pillar, (0.25 - night * 0.09 + o.glow * 0.1) * (0.25 + 0.75 * ease(away, 90, 420)));
-      const rank = away - (state || o.glow > 0.05 ? 1e5 : 0); if (rank < best) { best = rank; lamp = o.i; }
+      const say = (mesh, k) => mesh.setColorAt(o.i, col.setRGB(k, k, k)); say(this.front, near * pulse); say(this.top, near * pulse * (0.35 + shut * 0.65)); say(this.pour, Math.min(1, o.open) * near * (o.glow * (0.85 + Math.sin(now / 90 + o.i) * 0.04) + o.flash * 0.6)); say(this.pillar, o.here * (0.25 - night * 0.09 + o.glow * 0.1) * (0.25 + 0.75 * ease(away, 90, 420)));
+      const rank = away - (state || o.glow > 0.05 ? 1e5 : 0) + (here ? 0 : 1e6); if (rank < best) { best = rank; lamp = o.i; }
     }
     // one real light for the box that matters most: an open one before a closed one
     const L = this.lamp; if (lamp !== this.lampOn) { L.intensity *= Math.exp(-dt * 14); if (L.intensity < 0.3) { this.lampOn = lamp; const o = this.list[lamp]; L.position.set(o.x + Math.sin(o.turn) * 24, 30, o.y + Math.cos(o.turn) * 24); } }
-    else { const o = this.list[lamp]; L.intensity = (4 + o.glow * (9 + Math.sin(now / 60)) + o.flash * 14) * (0.6 + Math.max(night, o.glow) * 0.4); L.position.y = 24 + o.glow * 22; }
+    else { const o = this.list[lamp]; L.intensity = (4 + o.glow * (9 + Math.sin(now / 60)) + o.flash * 14) * (0.6 + Math.max(night, o.glow) * 0.4) * o.here; L.position.y = 24 + o.glow * 22; }
     this.drawSparks(dt); for (const q of [this.lid, this.top, this.pillar]) q.instanceMatrix.needsUpdate = true; for (const q of [this.front, this.top, this.pour, this.pillar]) q.instanceColor.needsUpdate = true;
   }
   drawGun(o, b, now, dt) { // which gun, how high: all from the time left, so everybody sees the same
@@ -122,6 +128,7 @@ export class Boxes {
       const n = flick(o.left), step = Math.floor(n); if (step !== o.step) { o.step = step; const c = GUNS.length, i = (o.i * 4 + step * (c % 7 ? 7 : 5)) % c; o.shape = shape(i) || o.shape; }
       h = 14 + (UP - 14) * ease(BOX.spin - o.left, 0.1, 1.5); pop = Math.max(0, 1 - (n - step) * 3) * 0.7;
     } else if (o.state === 2) { o.shape = shape(b.gun); h = UP - (UP - 15) * ease(1 - o.left / BOX.hold, 0.15, 1) + Math.sin(now / 420) * 1.3; }
+    else if (o.state === 4) { o.shape = bear(); h = UP + 170 * ease(BOX.away - o.left, 1.2, BOX.away); } // hangs there for a moment, then flies off
     o.size = o.state ? 1 : Math.max(0, o.size - dt * 7); g.visible = o.size > 0 && !!o.shape; if (!g.visible) return; // gone: it shrinks away in the sparks
     if (h !== undefined) g.position.set(o.x + Math.sin(o.turn) * 3, h, o.y + Math.cos(o.turn) * 3); g.geometry = o.shape.geo; g.scale.setScalar(o.shape.k * o.size * (1 + pop * 0.09)); g.rotation.y = o.turn + Math.sin(now / 800) * 0.14;
   }

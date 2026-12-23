@@ -27,7 +27,7 @@ class Room {
   }
   enter(lv) { // everyone starts a level at the car, with nothing built and no parts fitted
     this.lv = lv; this.level = LEVELS[lv]; this.phase = 'prep'; this.timer = PREP + 15; this.shop = Math.floor(Math.random() * this.level.shops.length); this.core = CORE.hp; this.leaving = 0;
-    this.parts = this.level.parts.map(() => ({ paid: 0, done: false })); this.zombies = []; this.nades = []; this.queue = []; this.spawnCd = 0; this.boxes = this.level.boxes.map(() => ({ state: 0, gun: 0, t: 0, by: 0 }));
+    this.parts = this.level.parts.map(() => ({ paid: 0, done: false })); this.zombies = []; this.nades = []; this.queue = []; this.spawnCd = 0; this.boxes = this.level.boxes.map(() => ({ state: 3, gun: 0, t: 0, by: 0 })); this.boxes[Math.floor(Math.random() * this.boxes.length)].state = 0; this.spins = 0;
     this.builds = new Map(); this.buildsDirty = true; this.flow = new Int32Array(W * H); this.huntFlow = new Int32Array(W * H); this.reflow();
     for (const p of this.everyone) { if (p.fresh) this.freshPlayer(p); else this.spawnPlayer(p); p.ready = p.aboard = false; p.reload = 0; }
   }
@@ -152,18 +152,25 @@ class Room {
     if (p.dead || this.still || p.pack || p.punched[p.gun] || p.cash < PUNCH.cost || !S.atTrunk(p)) return;
     p.cash -= PUNCH.cost; p.pack = PUNCH.time; p.reload = 0; this.events.push(['punch', p.id, 0]);
   }
-  // ---- mystery boxes: 0 = closed, 1 = the guns go by, 2 = offers one to whoever paid ----
+  // ---- mystery boxes: 0 = closed, 1 = the guns go by, 2 = offers one to whoever paid, 3 = dark, the box is elsewhere, 4 = a bear came out: the money is gone, and it moves ----
   useBox(p) {
     const i = p.dead || p.pack || this.still ? -1 : this.level.boxAt(p), b = this.boxes[i]; if (!b) return;
     if (b.state === 0) {
       const bag = GUNS.map((g, k) => (p.guns[k] ? 0 : g.box || BOX.wall)); let n = Math.random() * bag.reduce((x, y) => x + y, 0); if (!n || p.cash < BOX.cost) return;
-      p.cash -= BOX.cost; Object.assign(b, { state: 1, gun: bag.findIndex((w) => (n -= w) < 0), t: BOX.spin, by: p.id }); this.events.push(['box', i, 1]);
+      p.cash -= BOX.cost; Object.assign(b, { state: 1, gun: bag.findIndex((w) => (n -= w) < 0), t: BOX.spin, by: p.id }); this.spins++; this.events.push(['box', i, 1]);
     } else if (b.state === 2 && (b.by === p.id || !this.players.has(b.by))) {
       const k = b.gun; p.guns[k] = true; const g = this.gun(p, k); p.ammo[k] = g.mag; p.spare[k] = g.spare; p.gun = k; p.reload = 0; p.cd = 0.2; b.state = 0; this.events.push(['box', i, 3, p.id]);
     }
   }
   stepBoxes() {
-    this.boxes.forEach((b, i) => { if (!b.state || (b.t -= DT) > 0) return; if (b.state === 1) { b.state = 2; b.t = BOX.hold; } else b.state = 0; this.events.push(['box', i, b.state]); });
+    this.boxes.forEach((b, i) => { 
+      if (!b.state || b.state === 3 || (b.t -= DT) > 0) return;
+      if (b.state === 1 && this.spins > BOX.stay && Math.random() < BOX.move) { b.state = 4; b.t = BOX.away; }
+      else if (b.state === 1) { b.state = 2; b.t = BOX.hold; }
+      else if (b.state === 4) { b.state = 3; this.spins = 0; const to = (i + 1 + Math.floor(Math.random() * (this.boxes.length - 1))) % this.boxes.length; this.boxes[to].state = 0; this.events.push(['box', to, 5]); return; }
+      else b.state = 0;
+      this.events.push(['box', i, b.state]);
+    });
   }
   buyAmmo(p, i) { // at the shop, for any gun you own
     if (!this.atShop(p) || !Number.isInteger(i) || !p.guns[i]) return; const g = this.gun(p, i); if (!g.spare || p.spare[i] >= g.spare || p.cash < g.refill) return;
@@ -208,7 +215,7 @@ class Room {
       this.events.push(['burst', Math.round(n.x), Math.round(n.y)]);
       for (const z of this.zombies) {
         const q = dist(n, z); if (z.hp <= 0 || q >= NADE.radius + z.r || (n.z < 90 && !canSee(this.level, n, z))) continue;
-        this.hurtZombie(z, NADE.dmg * (1 - 0.65 * Math.min(1, q / NADE.radius)), n.owner, Math.atan2(z.y - n.y, z.x - n.x), 5 - (3 * q) / (NADE.radius + z.r));
+        this.hurtZombie(z, NADE.dmg * (1 - 0.65 * Math.min(1, q / NADE.radius)), n.owner, Math.atan2(z.y - n.y, z.x - n.x), 5 - (3 * q) / (NADE.radius + z.r), false, true);
       }
     }
     this.nades = this.nades.filter((n) => n.fuse > 0);
@@ -404,9 +411,9 @@ class Room {
     const p = this.players.get(owner); if (p) { p.cash += Math.round((ZOMBIES[z.type].cash * S.pay(this.wave)) / this.mode.horde); p.kills++; }
     if (z.type === 3) this.burst(z, owner);
   }
-  cripple(z, legs) { // badly hurt: it may lose its legs and crawl on. One chance, and another one for every shot in the legs
-    if (z.crawl || z.up > 0 || z.hp >= z.max * CRAWL.below || (z.tried && !legs)) return;
-    z.tried = true; if (Math.random() >= (legs ? CRAWL.legs : ZOMBIES[z.type].fall)) return;
+  cripple(z, legs) { // badly hurt: now and then one loses its legs and crawls on. One roll, and one more the first time the legs are hit
+    if (z.crawl || z.up > 0 || z.hp >= z.max * CRAWL.below || (legs ? z.triedLegs : z.tried)) return;
+    if (legs) z.triedLegs = true; else z.tried = true; if (Math.random() >= (legs ? CRAWL.legs : ZOMBIES[z.type].fall)) return;
     z.crawl = true; z.down = CRAWL.down; this.events.push(['fell', Math.round(z.x), Math.round(z.y), z.type, z.id]);
   }
   burst(z, owner) { // a bloater goes off: everything near it gets hurt, zombies too
