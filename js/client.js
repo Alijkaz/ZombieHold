@@ -78,7 +78,7 @@ async function refresh() {
   if (!listed.length) { const p = document.createElement('p'); p.textContent = 'No servers running. Create one and invite your friends.'; box.append(p); }
   for (const s of listed) {
     const b = document.createElement('button'), cell = (tag, t, c) => { const e = document.createElement(tag); e.textContent = t; if (c) e.className = c; b.append(e); }; b.type = 'button'; b.dataset.id = s.id; b.disabled = s.players >= s.max;
-    cell('b', s.name); cell('span', s.locked ? 'Private' : 'Public', s.locked ? 'pin' : ''); cell('span', `${s.players}/${s.max} players`); cell('span', 'Wave ' + s.wave);
+    cell('b', s.name); cell('span', s.locked ? 'Private' : 'Public', s.locked ? 'pin' : ''); cell('span', `${s.players}/${s.max} players`); cell('span', s.mode); cell('span', 'Wave ' + s.wave);
     b.onclick = () => (s.locked ? ask(s) : connect({ t: 'join', id: s.id })); box.append(b); if (focus === s.id) b.focus();
   }
 }
@@ -86,8 +86,11 @@ function ask(s) { target = s; $('entername').textContent = s.name; $('askname').
 $('enter').querySelector('form').onsubmit = () => { if (!$('askname').hidden) $('name').value = $('myname').value; connect({ t: 'join', id: target.id, pin: $('pin').value }); };
 const isPrivate = () => $('create').querySelector('[name=vis]:checked').value === 'private';
 for (const r of $('create').querySelectorAll('[name=vis]')) r.onchange = () => { $('newpin').hidden = !isPrivate(); $('setpin').required = isPrivate(); if (isPrivate()) $('setpin').focus(); };
+for (const [k, d] of Object.entries(S.MODES)) { const l = document.createElement('label'), i = document.createElement('input'); l.className = 'pick'; i.type = 'radio'; i.name = 'mode'; i.value = k; i.onchange = () => { $('modeinfo').textContent = d.info; }; l.append(i, d.name); $('modes').append(l); }
+const pickedMode = () => $('create').querySelector('[name=mode]:checked').value;
+const setPicked = (k) => { const i = $('create').querySelector(`[name=mode][value=${k}]`); i.checked = true; i.onchange(); }; setPicked(Object.hasOwn(S.MODES, store.get('zh-mode') || '') ? store.get('zh-mode') : 'normal');
 $('new').onclick = () => { $('title').value = `${$('name').value.trim() || 'Survivor'}'s server`; $('create').showModal(); $('title').select(); };
-$('create').querySelector('form').onsubmit = () => connect({ t: 'create', title: $('title').value, pin: isPrivate() ? $('setpin').value : '' });
+$('create').querySelector('form').onsubmit = () => { store.set('zh-mode', pickedMode()); connect({ t: 'create', title: $('title').value, mode: pickedMode(), pin: isPrivate() ? $('setpin').value : '' }); };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
 for (const i of document.querySelectorAll('.pinbox')) i.oninput = () => { i.value = i.value.replace(/\D/g, ''); };
 $('leave').onclick = () => { leaving = true; keep(null); send({ t: 'bye' }); if (ws) ws.close(); };
@@ -98,7 +101,7 @@ function goTo(i) { if (lv !== i) { lv = i; level = LEVELS[i]; drawMap(); listPar
 function onMessage(m) {
   if (m.t === 'hi') {
     myId = m.id; keep({ id: m.server, key: m.key }); retryUntil = 0; awake(true); if (touch.on && snd.ac) soft = true; for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('menu').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); page('settings', false); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
-    link(m.server); $('info').textContent = `Server: ${m.title}` + (m.pin ? `, PIN ${m.pin}` : '') + (touch.on ? '.' : '. Copy the address bar to invite friends.'); invite = { title: 'ZombieHold', text: `Join my ZombieHold server "${m.title}"` + (m.pin ? `, PIN ${m.pin}` : '') };
+    link(m.server); $('info').textContent = `Server: ${m.title}, ${m.mode}` + (m.pin ? `, PIN ${m.pin}` : '') + (touch.on ? '.' : '. Copy the address bar to invite friends.'); invite = { title: 'ZombieHold', text: `Join my ZombieHold server "${m.title}"` + (m.pin ? `, PIN ${m.pin}` : '') };
     return;
   }
   if (m.t !== 's') return;

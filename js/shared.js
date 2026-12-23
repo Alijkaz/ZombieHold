@@ -31,9 +31,14 @@
   // fuse in s, dmg at the centre (edge = 35%)
   const NADE = { name: 'Grenade', info: 'Bounces, then blows up a whole group', cost: 75, start: 2, gain: 1, max: 4, carry: 10, fuse: 1.9, dmg: 200, radius: 140 };
   const THROW = { speed: 520, wait: 0.7, wall: 95 }; // wall = height of the walls, higher throws clear them
-  // How hard the waves are: 2 = twice as many zombies, arriving twice as fast. Each kill pays 1/DIFFICULTY of its
-  // cash below, so a wave is worth the same money however hard it is.
-  const DIFFICULTY = 2;
+  // Difficulty, chosen when a server is created. horde: 2 = twice as many zombies, arriving twice as fast. Each kill pays 1/horde of
+  // its cash below, so a wave is worth about the same money however hard it is. hp = how much a zombie takes, hit = how hard it hits
+  const MODES = {
+    easy: { name: 'Easy', info: 'Smaller hordes that hit softly', horde: 1.2, hp: 0.85, hit: 0.65 },
+    normal: { name: 'Normal', info: 'The game as it is meant to be', horde: 2, hp: 1, hit: 1 },
+    hard: { name: 'Hard', info: 'Bigger hordes, tougher zombies', horde: 2.7, hp: 1.15, hit: 1.3 },
+    impossible: { name: 'Impossible', info: 'Nearly twice the zombies. Good luck', horde: 3.8, hp: 1.35, hit: 1.8 },
+  };
   // solid = blocks players (zombies are always blocked, and chew through)
   const BUILDS = {
     wall: { name: 'Barricade', info: 'Holds zombies up, you can walk over it', bulk: 5, key: 'Q', cost: 25, hp: 250, solid: false },
@@ -188,5 +193,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, SHOP, RACK, DIFFICULTY, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, BURST, WADE, LEVELS, crowd, partCost, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, SHOP, RACK, MODES, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, BURST, WADE, LEVELS, crowd, partCost, collide, movePlayer };
 });

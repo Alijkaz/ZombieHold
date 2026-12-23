@@ -26,13 +26,14 @@ button,input{font:inherit;color:inherit}
 .go{padding:11px 20px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:16px;cursor:pointer}.go:hover{background:#ffc75f}.go.alt{background:#39413a;color:#fff}.go:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
 #servers{flex:1;min-height:0;overflow-y:auto;background:var(--panel);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px}
-#servers button{display:grid;grid-template-columns:minmax(0,1fr) 90px 110px 90px;gap:16px;align-items:center;flex:none;text-align:left;padding:18px;border:0;border-radius:8px;background:#1a1f1b;cursor:pointer;font-size:16px}
+#servers button{display:grid;grid-template-columns:minmax(0,1fr) 80px 110px 100px 80px;gap:16px;align-items:center;flex:none;text-align:left;padding:18px;border:0;border-radius:8px;background:#1a1f1b;cursor:pointer;font-size:16px}
 #servers button:hover:not(:disabled){background:#2a322b}#servers button:disabled{opacity:.45;cursor:default}
 #servers b{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#servers span{color:#cfd5c9}#servers .pin{color:var(--acc)}
 #servers p{margin:auto;text-align:center;color:#cfd5c9;font-size:18px;padding:24px}
 @media(max-width:640px){#servers button{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}#servers b{grid-column:1/-1}}
 dialog{border:0;border-radius:12px;background:#151a16;color:inherit;padding:24px;width:min(400px,92vw)}dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog form{display:grid;gap:14px}dialog h2{margin:0;color:var(--acc);overflow-wrap:anywhere}dialog .row{display:flex;gap:10px}dialog .row>*{flex:1}
+#create{width:min(540px,92vw)}fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0;margin-bottom:4px;font-size:13px;color:#b9c0b4}#modes{display:grid;grid-template-columns:repeat(4,auto);gap:8px}#modeinfo{margin:6px 0 0;font-size:14px;color:#cfd5c9}@media(max-width:560px){#modes{grid-template-columns:1fr 1fr}}@media(max-height:500px){#create{padding:12px 20px}#create form{gap:8px}#create h2,#modeinfo{display:none}#create .pick{padding:7px 10px}#create input#title,#create input#setpin{padding:7px 12px}}
 dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e8;padding:10px 12px;border:1px solid #475047;border-radius:8px;cursor:pointer}dialog .pick:has(:checked){border-color:var(--acc)}
 .pinbox{letter-spacing:.5em;font-variant-numeric:tabular-nums}
 #err{margin:0;min-height:1.4em}
@@ -206,6 +207,7 @@ body:not(.playing) #stick{display:none}
   <h2>Create server</h2>
   <label>Server name<input id="title" maxlength="28" autocomplete="off"></label>
   <div class="row"><label class="pick"><input type="radio" name="vis" value="public" checked>Public</label><label class="pick"><input type="radio" name="vis" value="private">Private</label></div>
+  <fieldset><legend>Difficulty</legend><div id="modes"></div><p id="modeinfo" aria-live="polite"></p></fieldset>
   <label id="newpin" hidden>4-digit PIN<input id="setpin" class="pinbox" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="4 digits"></label>
   <div class="row"><button class="go alt" type="button" data-close>Cancel</button><button class="go">Create</button></div>
 </form></dialog>

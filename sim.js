@@ -1,7 +1,7 @@
 // One Room = one running game. The server owns everything: movement, bullets, zombies, money.
 'use strict';
 const S = require('./js/shared.js');
-const { T, W, H, DT, PLAYER, CORE, SHOP, FIX, DIFFICULTY, NADE, THROW, JUMP, GUNS, BUILDS, ZOMBIES, BURST, LEVELS } = S;
+const { T, W, H, DT, PLAYER, CORE, SHOP, FIX, MODES, NADE, THROW, JUMP, GUNS, BUILDS, ZOMBIES, BURST, LEVELS } = S;
 const PREP = 45, OVER = 10, MAX_ALIVE = 220, WAIT = 12; // WAIT = how long the car waits for the rest once half the players are in
 const r1 = (v) => Math.round(v * 10) / 10;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -17,7 +17,7 @@ function rayWall(L, x, y, dx, dy, max, core) {
 const canSee = (L, a, b) => { const d = dist(a, b) || 1; return rayWall(L, a.x, a.y, (b.x - a.x) / d, (b.y - a.y) / d, d) >= d; };
 
 class Room {
-  constructor(name) { this.name = name; this.players = new Map(); this.away = new Map(); this.nextId = 1; this.tick = 0; this.time = 0; this.reset(); }
+  constructor(name, mode = 'normal') { this.name = name; this.mode = MODES[mode]; this.players = new Map(); this.away = new Map(); this.nextId = 1; this.tick = 0; this.time = 0; this.reset(); }
 
   // ---- the story: a level is won by fitting every car part and driving off ----
   reset() { // a new game, from the start
@@ -222,16 +222,16 @@ class Room {
 
   // ---- waves ----
   startWave() {
-    const w = this.wave, n = Math.round(DIFFICULTY * (6 + 4 * w) * S.crowd(this.players.size) * this.level.more), [runner, brute, bloater] = this.level.mix(w);
+    const w = this.wave, n = Math.round(this.mode.horde * (6 + 4 * w) * S.crowd(this.players.size) * this.level.more), [runner, brute, bloater] = this.level.mix(w);
     this.phase = 'wave'; this.spawnCd = 0; this.queue = [];
     for (let i = 0; i < n; i++) { const r = Math.random(); this.queue.push(r < brute ? 2 : r < brute + bloater ? 3 : r < bloater + Math.max(brute, runner) ? 1 : 0); }
-    if (w % 5 === 0) for (let i = 0; i < (DIFFICULTY * w) / 5; i++) this.queue.push(2);
+    if (w % 5 === 0) for (let i = 0; i < (this.mode.horde * w) / 5; i++) this.queue.push(2);
     this.say(`Wave ${w}`);
   }
   spawnZombie(type) {
     const d = ZOMBIES[type], G = this.level.gates, g = G[(Math.random() * G.length) | 0];
     const z = { id: this.nextId++, type, r: d.r, x: (g.x + 0.5 + Math.random() * (g.w - 1)) * T, y: (g.y + 0.5 + Math.random() * (g.h - 1)) * T, cd: 0.5, hunt: Math.random() < d.hunt, speed: d.speed * (0.85 + Math.random() * 0.3) };
-    z.hp = z.max = d.hp * 1.12 ** (this.wave - 1); this.zombies.push(z);
+    z.hp = z.max = d.hp * this.mode.hp * 1.12 ** (this.wave - 1); this.zombies.push(z);
   }
 
   step() {
@@ -247,7 +247,7 @@ class Room {
       this.spawnCd = Math.max(this.spawnCd, -DT) - DT;
       while (this.queue.length && this.spawnCd <= 0 && this.zombies.length < MAX_ALIVE) {
         this.spawnZombie(this.queue.shift());
-        this.spawnCd += Math.max(0.15, 1 - this.wave * 0.05) / (1 + 0.4 * (this.players.size - 1)) / DIFFICULTY;
+        this.spawnCd += Math.max(0.15, 1 - this.wave * 0.05) / (1 + 0.4 * (this.players.size - 1)) / this.mode.horde;
       }
       this.stepZombies(); this.stepTurrets();
       this.zombies = this.zombies.filter((z) => z.hp > 0);
@@ -344,7 +344,7 @@ class Room {
     if (z.hp <= 0) return;
     z.hp -= dmg; if (z.hp > 0) return;
     this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type, z.id, Math.round(a * 100) / 100, push, head ? 1 : 0]);
-    const p = this.players.get(owner); if (p) { p.cash += Math.round(ZOMBIES[z.type].cash / DIFFICULTY); p.kills++; }
+    const p = this.players.get(owner); if (p) { p.cash += Math.round(ZOMBIES[z.type].cash / this.mode.horde); p.kills++; }
     if (z.type === 3) this.burst(z, owner);
   }
   burst(z, owner) { // a bloater goes off: everything near it gets hurt, zombies too
@@ -373,9 +373,9 @@ class Room {
       const def = ZOMBIES[z.type], bite = () => { if (z.cd > 0) return false; z.cd = 1; return true; };
       let target = null, best = 130; // players that get close pull aggro
       for (const p of this.players.values()) { const d = dist(p, z); if (!p.dead && d < best && (!p.low || d < 70) && canSee(this.level, z, p)) { best = d; target = p; } }
-      if (target && best < z.r + PLAYER.r + 5) { if (bite()) { this.hurtPlayer(target, def.bite); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; }
+      if (target && best < z.r + PLAYER.r + 5) { if (bite()) { this.hurtPlayer(target, def.bite * this.mode.hit); this.events.push(['bite', target.id, Math.round(z.x), Math.round(z.y)]); } continue; }
       const dc = S.carDist(z), hunting = z.hunt && this.hasGuns, flow = hunting ? this.huntFlow : this.flow; // no turrets (left)? back to the car
-      if (!hunting && dc < z.r + 8) { if (bite()) { this.core -= def.dmg; this.events.push(['core']); } continue; }
+      if (!hunting && dc < z.r + 8) { if (bite()) { this.core -= def.dmg * this.mode.hit; this.events.push(['core']); } continue; }
       let { x: gx, y: gy } = S.nearCar(z.x, z.y);
       if (target) { gx = target.x; gy = target.y; }
       else if (hunting || dc > 45) {
@@ -389,7 +389,7 @@ class Room {
       const d = Math.hypot(gx - z.x, gy - z.y) || 1, ux = (gx - z.x) / d, uy = (gy - z.y) / d;
       const b = this.builds.get(Math.floor((z.y + uy * (z.r + 5)) / T) * W + Math.floor((z.x + ux * (z.r + 5)) / T));
       if (b) {
-        if (bite()) this.hurtBuild(b, def.dmg);
+        if (bite()) this.hurtBuild(b, def.dmg * this.mode.hit);
         continue;
       }
       const v = z.speed * (this.level.isWet(Math.floor(z.x / T), Math.floor(z.y / T)) ? S.WADE : 1) * DT; z.x += ux * v; z.y += uy * v;

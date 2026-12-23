@@ -6,7 +6,7 @@ Online co-op first-person zombie shooter + tower defense. Fix the old car, drive
     npm start                     # http://localhost:8095
     docker compose up -d --build  # or with Docker
 
-Set `PORT` to use another port. Players pick a server from the list or create one, public or private with a 4-digit PIN. While you play, the address bar is an invite link.
+Set `PORT` to use another port. Players pick a server from the list or create one, public or private with a 4-digit PIN, on Easy, Normal, Hard or Impossible (`MODES` in `js/shared.js`: horde size, zombie health and how hard they hit). While you play, the address bar is an invite link.
 
 **The story.** You start at a crossroads with a dead car. Between waves, buy its four parts from the shopkeeper (everyone can chip in; parts cost more with more players). When it runs, get in with `E`: once everyone is in you leave, or 12 seconds after half of you are. The car breaks down in the jungle, where it starts again but harder: five ways in, a river that slows you down, and bloaters that burst when they die. Fix the car once more to get out. If the car is wrecked in the jungle, you restart there with what you had when you arrived.
 

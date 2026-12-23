@@ -8,7 +8,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { WebSocketServer } = require('ws');
 const { Room } = require('./sim.js');
-const { VOICE } = require('./js/shared.js');
+const { VOICE, MODES } = require('./js/shared.js');
 
 const PORT = +process.env.PORT || 8095;
 const MAX_PLAYERS = 8, MAX_ROOMS = 30, HOLD = 60000, KEEP_EMPTY = HOLD; // how long (ms) a lost connection keeps its place in the game, and how long an empty server waits
@@ -29,7 +29,7 @@ const server = http.createServer((req, res) => {
 });
 
 const rooms = new Map(); // id -> Room, plus: title, pin ('' = public), ip of whoever created it, emptyAt
-const list = () => [...rooms.values()].map((r) => ({ id: r.name, name: r.title, players: r.players.size + r.away.size, max: MAX_PLAYERS, wave: r.wave, locked: !!r.pin }));
+const list = () => [...rooms.values()].map((r) => ({ id: r.name, name: r.title, players: r.players.size + r.away.size, max: MAX_PLAYERS, wave: r.wave, mode: r.mode.name, locked: !!r.pin }));
 
 // ---------- limits per IP ----------
 // Behind a reverse proxy every connection comes from the proxy, which adds the visitor's address at the end of X-Forwarded-For.
@@ -66,7 +66,7 @@ function enter(m, ip) {
   const mine = [...rooms.values()].filter((r) => r.ip === ip);
   if (mine.length >= PER_IP.servers) { const old = mine.find((r) => !r.players.size); if (!old) return `You already have ${PER_IP.servers} active servers.`; rooms.delete(old.name); } // replace one nobody is in
   if (rooms.size >= MAX_ROOMS) return 'All server slots are taken. Join one from the list.';
-  creates.add(ip); const r = new Room(crypto.randomBytes(5).toString('hex')); r.title = str(m.title, 28) || 'ZombieHold server'; r.pin = pin; r.ip = ip; rooms.set(r.name, r); return r;
+  creates.add(ip); const r = new Room(crypto.randomBytes(5).toString('hex'), typeof m.mode === 'string' && Object.hasOwn(MODES, m.mode) ? m.mode : 'normal'); r.title = str(m.title, 28) || 'ZombieHold server'; r.pin = pin; r.ip = ip; rooms.set(r.name, r); return r;
 }
 const returning = (r, key) => (typeof key === 'string' ? r.everyone.find((p) => p.key === key) : undefined); // the key is a secret only that player's browser knows
 const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n) : '');
@@ -103,7 +103,7 @@ wss.on('connection', (ws, req) => {
     if (m.key !== undefined) { // back after a lost connection
       me = returning(room, m.key); const old = me.ws; me.ws = ws; room.back(me, send); if (old.readyState < 2) old.close(4001, 'You are playing in another window.');
     } else { me = room.join(str(m.name, 14) || 'Survivor', send); me.ws = ws; me.key = crypto.randomBytes(16).toString('hex'); }
-    ws.send(JSON.stringify({ t: 'hi', id: me.id, key: me.key, server: room.name, title: room.title, pin: room.pin }));
+    ws.send(JSON.stringify({ t: 'hi', id: me.id, key: me.key, server: room.name, title: room.title, mode: room.mode.name, pin: room.pin }));
   });
   ws.on('close', () => { if (!me || me.ws !== ws) return; if (bye) room.leave(me); else { room.drop(me); me.awayAt = Date.now(); } if (!room.players.size) room.emptyAt = Date.now(); });
 });
