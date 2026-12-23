@@ -50,11 +50,6 @@ All recordings come from Freesound and are released under **CC0 1.0 (public doma
 | `siren` | air_raid.R.wav by torn.rugged.audio.35 | https://freesound.org/people/torn.rugged.audio.35/sounds/45933/ |
 | `hum` | Low Frequency Humming Noise by JoeDinesSound | https://freesound.org/people/JoeDinesSound/sounds/72091/ |
 | `night` | Crickets and a Light Wind by JoelMcDaniel | https://freesound.org/people/JoelMcDaniel/sounds/829764/ |
-| `glass1` | bottle beer glass drop fall smash on floor or concrete.wav by kyles | https://freesound.org/people/kyles/sounds/450780/ |
-| `glass2` | Breaking a glass bottle by dasebr | https://freesound.org/people/dasebr/sounds/212698/ |
-| `ignite` | Basic Fire Whoosh 2 by LookIMadeAThing | https://freesound.org/people/LookIMadeAThing/sounds/260555/ |
-| `ice` | Ice 9 by JarredGibb | https://freesound.org/people/JarredGibb/sounds/263915/ |
-| `fire` | Ambiance_Fire_Bushes_Loop_Stereo.wav by Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/564621/ |
 
-Processing: made from the Freesound previews, cut to single events, faded, peak-normalized and converted to mono MP3. `hum`, `night` and `fire` are seamless loops stored twice in a row; the game loops the middle so encoder padding is never heard.
-The hit marker tick, the heartbeat and the decoy beep are synthesized in `js/sound.js`.
+Processing: made from the Freesound previews, cut to single events, faded, peak-normalized and converted to mono MP3. `hum` and `night` are seamless loops stored twice in a row; the game loops the middle so encoder padding is never heard.
+The hit marker tick and the heartbeat are synthesized in `js/sound.js`.

@@ -10,10 +10,15 @@
   const JUMP = { up: 215, gravity: 620, air: 40, max: 460, grip: 0.45 };
   const CORE = { x: 30 * T, y: 20 * T, r: 42, hp: 1000, tiles: [[29, 19], [30, 19], [29, 20], [30, 20]] };
 
-  // The shopkeeper is only there between waves. tiles = the stall, solid while it stands and never built on; range = how close you must be to buy.
-  // refund = share of the price you get back, stack = most you can carry of one building, nades = same for one throwable
-  const SHOP = { x: 32 * T, y: 16.5 * T, range: 120, refund: 0.7, stack: 99, nades: 10, tiles: [[31, 16], [32, 16]] };
-  const shopTile = (tx, ty) => SHOP.tiles.some(([x, y]) => x === tx && y === ty);
+  // The shopkeeper is only there between waves, at another gate each time. The ground around the gates can't be built on, so the stall
+  // never takes a building spot. x, y = middle of the stall (two tiles wide, solid while it stands), face = map angle its front looks to.
+  // range = how close you must be to buy, refund = share of the price you get back, stack = most you can carry of one building
+  const SHOP = { range: 120, refund: 0.7, stack: 99 };
+  const SHOPS = [
+    { gate: 'north', x: 26 * T, y: 3.5 * T, face: Math.PI / 2 }, { gate: 'east', x: 57 * T, y: 16.5 * T, face: Math.PI / 2 },
+    { gate: 'south', x: 34 * T, y: 36.5 * T, face: -Math.PI / 2 }, { gate: 'west', x: 3 * T, y: 16.5 * T, face: Math.PI / 2 },
+  ];
+  const shopTile = (i, tx, ty) => { const s = SHOPS[i]; return ty === Math.floor(s.y / T) && (tx === s.x / T || tx === s.x / T - 1); };
 
   // key = number key. rate = shots/s, spread = radians (0 = goes exactly where you aim), pierce = extra zombies a bullet goes through
   const GUNS = [
@@ -23,14 +28,9 @@
     { name: 'Rifle', info: 'Long range, goes through 2 zombies', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2 },
     { name: 'Minigun', info: '150 rounds, 20 shots a second', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1 },
   ];
-  // Things you throw. start = how many you begin with, gain = extra per cleared wave (up to max); the rest you buy.
-  // fuse in s (hit = breaks on impact instead), dmg at the centre (edge = 35%), time = how long the effect lasts in s
-  const NADES = [
-    { name: 'Grenade', info: 'Bounces, then explodes', cost: 75, start: 2, gain: 1, max: 4, fuse: 1.9, dmg: 200, radius: 140 },
-    { name: 'Molotov', info: 'Sets the ground on fire for 7 s', cost: 100, start: 1, gain: 0, max: 4, fuse: 6, hit: true, radius: 85, time: 7, burn: 30, after: 2.5 }, // burn = damage/s, after = keeps burning this long outside the fire
-    { name: 'Freeze', info: 'Stops zombies for 4.5 s, brutes 2 s', cost: 125, start: 0, gain: 0, max: 4, fuse: 1.4, dmg: 15, radius: 150, time: 4.5, brute: 2 }, // brute = seconds for brutes
-    { name: 'Decoy', info: 'Lures zombies, then explodes', cost: 125, start: 0, gain: 0, max: 4, fuse: 8, dmg: 120, radius: 110, lure: 420 }, // lure = how far zombies hear it
-  ];
+  // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
+  // fuse in s, dmg at the centre (edge = 35%)
+  const NADE = { name: 'Grenade', info: 'Bounces, then blows up a whole group', cost: 75, start: 2, gain: 1, max: 4, carry: 10, fuse: 1.9, dmg: 200, radius: 140 };
   const THROW = { speed: 520, wait: 0.7, wall: 95 }; // wall = height of the walls, higher throws clear them
   // How hard the waves are: 2 = twice as many zombies, arriving twice as fast. Each kill pays 1/DIFFICULTY of its
   // cash below, so a wave is worth the same money however hard it is.
@@ -75,7 +75,7 @@
 
   const mapSolid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || map[ty * W + tx] !== 0;
   const nearGate = (tx, ty) => GATES.some((g) => tx > g.x - 5 && tx < g.x + g.w + 4 && ty > g.y - 5 && ty < g.y + g.h + 4);
-  const canBuild = (tx, ty) => !mapSolid(tx, ty) && !nearGate(tx, ty) && !shopTile(tx, ty);
+  const canBuild = (tx, ty) => !mapSolid(tx, ty) && !nearGate(tx, ty);
 
   // push a circle out of every solid tile it overlaps
   function collide(o, r, solid) {
@@ -122,5 +122,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, SHOP, shopTile, DIFFICULTY, NADES, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, SHOP, SHOPS, shopTile, DIFFICULTY, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
 });

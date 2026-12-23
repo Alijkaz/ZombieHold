@@ -1,4 +1,4 @@
-// HUD drawing: icons, the hold-to-open wheels, the compass and score popups. What is shown and when is decided in client.js.
+// HUD drawing: icons, the hold-to-open build wheel, the compass and score popups. What is shown and when is decided in client.js.
 const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" fill="currentColor" aria-hidden="true">${inner}</svg>`;
 const path = (d, more = '') => `<path d="${d}" ${more}/>`, line = (d, w = 3) => path(d, `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`);
 // same order as GUNS, 120 x 40, pointing right
@@ -9,13 +9,8 @@ export const GUN_ICONS = [
   path('M38 11V8h-2V3h24v5h-3v3h28v3h27v4h-8v3h-3v-3H86v4H62l5 14h-9l-6-14h-4l-4 12h-8l4-12h-6L8 28V14l26-3zM42 8v3h12V8z', 'fill-rule="evenodd"'),
   path('M22 11h5V4h22v7h5v2h56v3H54v2h56v3H54v2h56v3H54v3H42v9H26v-9h-4v-4h-6l-2 12H6l3-22h13zM31 8v3h14V8z', 'fill-rule="evenodd"') + path('M66 11h5v17h-5zM98 11h5v17h-5z'),
 ].map((d, i) => (i ? svg(120, 40, d) : svg(120, 40, d).replace('0 0 120', '25 0 70')));
-// 40 x 40; same order as NADES
-export const NADE_ICONS = [
-  path('M17 6h8v4h5l4 9-3 1-3-6h-3v1a11.5 11.5 0 1 1-8 0z') + line('M15 9.5a3.5 3.5 0 1 1-1-5', 2),
-  path('M17 15h7v5l4 5v11a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2V25l4-5zM21 1c6 6 4 9 2 12h-5c-4-5 1-7 3-12z'),
-  line('M20 4v32M6 12l28 16M6 28l28-16M15 6l5 5 5-5M15 34l5-5 5 5M5 18l7-2-2-7M35 22l-7 2 2 7M5 22l7 2-2 7M35 18l-7-2 2-7', 2.6),
-  path('M7 17h19V5h3v12h4v18H7zM15 20a6 6 0 1 0 .1 0zM25 21h5v3h-5zM25 27h5v3h-5z', 'fill-rule="evenodd"') + line('M33 4a6 6 0 0 1 0 8M22 4a6 6 0 0 0 0 8', 2),
-].map((d) => svg(40, 40, d));
+// 40 x 40
+export const NADE_ICON = svg(40, 40, path('M17 6h8v4h5l4 9-3 1-3-6h-3v1a11.5 11.5 0 1 1-8 0z') + line('M15 9.5a3.5 3.5 0 1 1-1-5', 2));
 export const BUILD_ICONS = {
   wall: path('M4 27h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM19 27h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H19a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM9 17h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM24 17h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z') + line('M10 14l5-9M18 14l5-9M26 14l5-9'),
   gun: path('M6 9h19v2h13v3H25v3h13v3H25v3h-6v5h6l5 9H8l5-9h2v-5H6z'),

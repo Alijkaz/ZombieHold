@@ -4,7 +4,7 @@
 import * as THREE from '../lib/three.min.js';
 import { GunView } from './gun.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
-const S = window.S, { T, W, H, CORE, SHOP, PLAYER, BUILDS, ZOMBIES } = S;
+const S = window.S, { T, W, H, CORE, PLAYER, BUILDS, ZOMBIES } = S;
 const COLORS = ['#4fc3ff', '#ffb52e', '#ff7ac8', '#9dff6a', '#c69bff', '#ff8552', '#5affd6', '#fff27a'];
 const MAX_Z = 260, CX = (W * T) / 2, CY = (H * T) / 2;
 
@@ -75,11 +75,7 @@ function grit() { // fine grain so the ground isn't a blur up close
 
 const mat = new THREE.Matrix4(), rootM = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), eu = new THREE.Euler(), col = new THREE.Color();
 const s_now = () => performance.now() / 1000;
-const nadeModels = [model([ball(3.4, 0, 0, 0, '#4d5d33'), cyl(1.3, 1.5, 2, 0, 3.6, 0, '#8a9296', 8), box(1.2, 4.5, 1.4, 1.9, 2.2, 0, '#8a9296', 0, 0.35), box(7.2, 0.7, 7.2, 0, 0, 0, '#3c4928')]),
-  model([cyl(2.4, 2.6, 7, 0, 0, 0, '#5d7f3a', 8), cyl(1, 1.8, 3.4, 0, 5, 0, '#5d7f3a', 8), box(1.8, 3, 1.8, 0, 7.4, 0, '#e8dcc0', 0.4, 0.2)]),
-  model([cyl(2.7, 2.7, 7.5, 0, 0, 0, '#5fc6ea', 10), cyl(2.8, 2.8, 1.2, 0, 1.6, 0, '#f2fbff', 10), cyl(1.2, 1.5, 1.8, 0, 4.6, 0, '#8a9296', 8)]),
-  model([box(8, 4.5, 5.5, 0, 0, 0, '#d9a521'), cyl(1.9, 1.9, 0.8, -1.6, 2.6, 0, '#22262a', 10), box(0.6, 7, 0.6, 3, 5, 0, '#22262a'), box(1.6, 1, 1.6, 1.6, 2.6, 0, '#c33')]),
-]; // same order as NADES
+const nadeModel = model([ball(3.4, 0, 0, 0, '#4d5d33'), cyl(1.3, 1.5, 2, 0, 3.6, 0, '#8a9296', 8), box(1.2, 4.5, 1.4, 1.9, 2.2, 0, '#8a9296', 0, 0.35), box(7.2, 0.7, 7.2, 0, 0, 0, '#3c4928')]);
 const XAXIS = new THREE.Vector3(1, 0, 0);
 const compose = (x, y, z, rx, ry, rz, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(v.set(x, y, z), q.setFromEuler(eu.set(rx, ry, rz)), sc.set(sx, sy, sz));
 
@@ -158,21 +154,20 @@ export class View {
     this.pad = this.add(new THREE.BoxGeometry(T, 2, T), line(0.55), false);
     const gm = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.6 });
     this.ghosts = { wall: [this.add(this.bm.wall.geometry, gm, false)], gun: [this.add(this.bm.base.geometry, gm, false), this.add(this.bm.gun.geometry, gm, false)], cannon: [this.add(this.bm.base.geometry, gm, false), this.add(this.bm.cannon.geometry, gm, false)] };
-    this.nadeM = nadeModels.map((g) => this.inst(g, 40)); this.flameM = this.inst(new THREE.CylinderGeometry(0, 0.75, 2.2, 6, 1, true).translate(0, 0.7, 0), 1400, glowMat('#ffffff', 0.42), false, true); this.scorchM = this.inst(new THREE.CylinderGeometry(1, 1, 1, 24), 20, glowMat('#ff5a14', 0.35), false); this.fireLight = new THREE.PointLight('#ff8a35', 0, 420, 1.2); this.scene.add(this.fireLight);
-    this.iceM = this.inst(new THREE.IcosahedronGeometry(1, 1), 40, glowMat('#7fdcff', 0.5), false); this.blinkM = this.inst(new THREE.IcosahedronGeometry(1, 1), 60, glowMat('#ff3b28', 0.9), false);
+    this.nadeM = this.inst(nadeModel, 60); this.blinkM = this.inst(new THREE.IcosahedronGeometry(1, 1), 60, glowMat('#ff3b28', 0.9), false);
     this.guns = S.GUNS.map((_, i) => gunModel(i)); this.players = new Map(); this.zs = new Map();
-    this.shop = new THREE.Group(); this.shop.position.set(SHOP.x, 0, SHOP.y); this.shop.visible = false; this.shopUp = 0; this.scene.add(this.shop);
+    this.shop = new THREE.Group(); this.shop.visible = false; this.shopUp = 0; this.scene.add(this.shop);
     const part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; this.shop.add(m); return m; };
     part(stallModel()); this.keeper = part(keeperModel()); this.keeper.position.z = -4; part(this.guns[3]).position.set(-24, 17, -23); part(this.guns[2]).position.set(-22, 28, -23);
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.font = '900 72px system-ui'; x.textAlign = 'center'; x.lineWidth = 14; x.lineJoin = 'round'; x.strokeStyle = '#1b1204'; x.fillStyle = '#ffb52e'; x.strokeText('SHOP', 128, 72); x.fillText('SHOP', 128, 72);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; this.shopTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })); this.shopTag.renderOrder = 12; this.scene.add(this.shopTag);
   }
   drawShop({ shop, x, y, now, dt }) { // pops up between waves; the shopkeeper looks at you
-    this.shopUp = Math.max(0, Math.min(1, this.shopUp + (shop ? dt : -dt) * 2.5)); const up = this.shopUp; this.shop.visible = this.shopTag.visible = up > 0; if (!up) return;
-    this.shop.scale.setScalar(Math.max(0.01, 1 - (1 - up) ** 3));
-    const turn = Math.atan2(y - SHOP.y + 4, x - SHOP.x) - Math.PI / 2, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6;
-    const away = Math.hypot(x - SHOP.x, y - SHOP.y), k = Math.max(0.45, Math.min(2.5, away / 330)) * up; this.shopTag.material.opacity = Math.max(0, Math.min(1, (away - 170) / 80)); // no need for the sign when you stand in front of it
-    this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(SHOP.x, 84 + 14 * k, SHOP.y);
+    if (shop) this.shopAt = shop; this.shopUp = Math.max(0, Math.min(1, this.shopUp + (shop ? dt : -dt) * 2.5)); const up = this.shopUp, at = this.shopAt; this.shop.visible = this.shopTag.visible = up > 0; if (!up) return;
+    this.shop.position.set(at.x, 0, at.y); this.shop.rotation.y = Math.PI / 2 - at.face; this.shop.scale.setScalar(Math.max(0.01, 1 - (1 - up) ** 3));
+    const turn = Math.atan2(y - at.y, x - at.x) - at.face, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6;
+    const away = Math.hypot(x - at.x, y - at.y), k = Math.max(0.45, Math.min(2.5, away / 330)) * up; this.shopTag.material.opacity = Math.max(0, Math.min(1, (away - 170) / 80)); // no need for the sign when you stand in front of it
+    this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(at.x, 84 + 14 * k, at.y);
   }
 
   clear() { // new connection: forget everything that belonged to the old game
@@ -196,13 +191,8 @@ export class View {
 
   fire(gun) { this.gun.fire(gun); this.flash.position.copy(this.cam.localToWorld(v.set(6, -4, -40))); this.flash.intensity = 60; }
   quake(x, y, s) { this.shake = s; this.shakeAt = { x, y }; }
-  burst(k, x, y) { // a throwable goes off
-    if (k === 1) { this.spray(x, y, 14, '#6f9a48', 200); this.spray(x, y, 10, '#ff9a3a', 170); this.blast.position.set(x, 30, y); this.blast.intensity = 70; }
-    else if (k === 2) { this.spray(x, y, 30, '#c9f2ff', 260); this.boom(x, y, S.NADES[2].radius, true); } else this.boom(x, y, S.NADES[k].radius);
-  }
-  boom(x, y, r, ice = false) {
-    if (ice) { this.booms.push({ x, y, r, life: 0.35, ice }); return; }
-    if (r > 100) { this.quake(x, y, 0.4); this.spray(x, y, 26, '#4a4238', 330); this.blood[this.bloodAt] = compose(x, 0.5, y, 0, 0, 0, 34, 1, 34); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true; } this.booms.push({ x, y, r, life: 0.35, ice }); this.blast.position.set(x, 50, y); this.blast.intensity = 160; this.spray(x, y, 10, '#5a5046', 220); }
+  boom(x, y, r) {
+    if (r > 100) { this.quake(x, y, 0.4); this.spray(x, y, 26, '#4a4238', 330); this.blood[this.bloodAt] = compose(x, 0.5, y, 0, 0, 0, 34, 1, 34); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true; } this.booms.push({ x, y, r, life: 0.35 }); this.blast.position.set(x, 50, y); this.blast.intensity = 160; this.spray(x, y, 10, '#5a5046', 220); }
   die(x, y, type, id) {
     const st = this.zs.get(id); this.corpses.push({ id, type, x, y, a: st ? st.a : 0, t: 0, side: Math.random() - 0.5, back: Math.random() < 0.7 ? 1 : -1 }); if (this.corpses.length > 60) this.corpses.shift();
     const k = ZOMBIES[type].r / 14; this.spray(x, y, type === 2 ? 12 : 5, '#7a1a14', 130 * k); this.spray(x, y, 3, ZSKIN[type], 110 * k);
@@ -234,7 +224,7 @@ export class View {
     this.flash.intensity *= Math.exp(-dt * 28); this.blast.intensity *= Math.exp(-dt * 10);
     this.ring.position.set(CORE.x, 62 + Math.sin(t * 2) * 12, CORE.y);
 
-    this.right = v.set(1, 0, 0).applyQuaternion(this.cam.quaternion).clone(); this.bars = 0; this.flames = 0; this.drawZombies(s); this.drawPlayers(s); this.drawBuilds(s); this.drawNades(s); this.drawFires(s); this.drawFx(dt); this.drawGhost(s); this.drawShop(s);
+    this.right = v.set(1, 0, 0).applyQuaternion(this.cam.quaternion).clone(); this.bars = 0; this.drawZombies(s); this.drawPlayers(s); this.drawBuilds(s); this.drawNades(s); this.drawFx(dt); this.drawGhost(s); this.drawShop(s);
     for (const m of [this.barBg, this.barFg]) { m.count = this.bars; m.instanceMatrix.needsUpdate = true; } this.barFg.instanceColor.needsUpdate = true;
     this.r.clear(); this.r.render(this.scene, this.cam); if (!s.menu && s.gun >= 0) this.gun.render(s, this.cam.aspect, this.night);
   }
@@ -252,18 +242,17 @@ export class View {
       const m = this.zm[z.type], i = n[z.type]; if (i >= MAX_Z) continue; n[z.type]++; seen.add(z.id);
       let st = this.zs.get(z.id); if (!st) this.zs.set(z.id, (st = { a: Math.atan2(CORE.y - z.y, CORE.x - z.x), hp: z.hp, hit: 0, walk: z.id, born: 0 }));
       if (z.hp < st.hp) st.hit = 1; st.hp = z.hp; st.hit = Math.max(0, st.hit - dt * 7); st.born = Math.min(1, st.born + dt * 3);
-      const ice = z.st & 2; if (z.st & 1) for (let j = 0; j < 4; j++) { const age = (t * 1.6 + j * 0.25 + z.id * 0.13) % 1; this.flame(z.x + Math.sin(j * 2.1 + z.id) * 7, 14 + age * 40, z.y + Math.cos(j * 2.1 + z.id) * 7, (1 - age) * 6.5, age); }
       const speed = Math.hypot(z.dx, z.dy), moving = speed > 0.8;
       if (moving) { const d = Math.atan2(z.dy, z.dx) - st.a; st.a += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 8); }
       st.walk += dt * (moving ? 3 + speed * 1.1 : 0);
-      const k = (ZOMBIES[z.type].r / 14) * (z.type === 2 ? 1.2 : 1) * st.born, sw = Math.sin(st.walk), bite = moving || ice ? 0 : Math.sin(t * 9 + z.id) * 0.5;
+      const k = (ZOMBIES[z.type].r / 14) * (z.type === 2 ? 1.2 : 1) * st.born, sw = Math.sin(st.walk), bite = moving ? 0 : Math.sin(t * 9 + z.id) * 0.5;
       rootM.compose(v.set(z.x, 0, z.y), q.setFromEuler(eu.set(sw * 0.07, -st.a, moving ? 0 : -0.12 + bite * 0.12, 'YXZ')), sc.set(k, k, k * (z.type === 2 ? 1.2 : 1))); eu.order = 'XYZ';
       m.body.setMatrixAt(i, rootM);
       for (const e of [0, 1]) {
         const side = e ? 1 : -1;
         m.arm.setMatrixAt(i * 2 + e, compose(3, 30, side * 9, 0, 0, 0.12 + sw * side * 0.15 + bite).premultiply(rootM)); m.leg.setMatrixAt(i * 2 + e, compose(0, 16.5, side * 4.5, 0, 0, moving ? sw * side * 0.6 : 0).premultiply(rootM));
       }
-      const f = 1 + st.hit * 3; if (ice) col.setRGB(0.9 * f, 3 * f, 7 * f); else col.setRGB(f, f, f); m.body.setColorAt(i, col); m.arm.setColorAt(i * 2, col); m.arm.setColorAt(i * 2 + 1, col);
+      const f = 1 + st.hit * 3; col.setRGB(f, f, f); m.body.setColorAt(i, col); m.arm.setColorAt(i * 2, col); m.arm.setColorAt(i * 2 + 1, col);
       if (z.hp < 100) this.bar(z.x, z.y, 58 * k, z.type === 2 ? 44 : 28, z.hp / 100, '#ff4a38');
     }
     this.corpses = this.corpses.filter((c) => (c.t += dt) < 3);
@@ -320,32 +309,16 @@ export class View {
   }
 
   drawNades({ nades, now }) {
-    const n = [0, 0, 0, 0]; let b = 0;
-    for (const o of nades) {
-      if (n[o.k] >= 40) continue; const roll = o.k === 3 && o.z < 6; this.nadeM[o.k].setMatrixAt(n[o.k]++, roll ? compose(o.x, o.z, o.y, 0, o.id, 0, 1.4) : compose(o.x, o.z, o.y, o.x / 14, o.id, o.y / 14));
-      if (o.k === 1) { for (let i = 0; i < 3; i++) this.flame(o.x, o.z + 8 + i * 2, o.y, 3.4 - i, i / 3); } else if (b < 60) this.blinkM.setMatrixAt(b++, compose(o.x, o.z + 4.5, o.y, 0, 0, 0, Math.sin(now / 45) > 0 ? 1.6 : 0.6));
-    }
-    this.nadeM.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; }); this.blinkM.count = b; this.blinkM.instanceMatrix.needsUpdate = true;
-  }
-  flame(x, h, y, s, age) { if (this.flames >= 1400) return; this.flameM.setMatrixAt(this.flames, compose(x, h, y, Math.sin(age * 7 + x) * 0.22, x, Math.cos(age * 6 + y) * 0.22, s, s * 1.6, s)); this.flameM.setColorAt(this.flames++, col.setRGB(1, 0.42 - age * 0.34, 0.07 * (1 - age))); }
-  drawFires({ fires, now }) { // flames rise, shrink and redden; the spots are fixed per fire so they don't jump around
-    const R = S.NADES[1].radius, t = now / 1000; let near = null, d0 = 1e9, i = 0;
-    for (const f of fires) {
-      const k = Math.min(1, f.left / 1.2) * Math.min(1, (S.NADES[1].time - f.left) * 4 + 0.3);
-      for (let j = 0; j < 90; j++) { const a = j * 2.4 + f.id, r = Math.sqrt((j + 0.5) / 90) * R * 0.95 * k, age = (t * (0.9 + (j % 7) * 0.09) + j * 0.37) % 1; this.flame(f.x + Math.cos(a) * r + Math.sin(t * 3 + j) * 2, 1 + age * 30 * k, f.y + Math.sin(a) * r, (1 - age) * (7 + (j % 4) * 2) * k, age); }
-      if (i < 20) this.scorchM.setMatrixAt(i++, compose(f.x, 0.8, f.y, 0, 0, 0, R * k, 0.4, R * k));
-      const d = Math.hypot(f.x - this.cam.position.x, f.y - this.cam.position.z); if (d < d0) { d0 = d; near = f; }
-    }
-    this.scorchM.count = i; this.scorchM.instanceMatrix.needsUpdate = true; this.fireLight.intensity = near ? (34 + Math.sin(t * 17) * 5 + Math.sin(t * 29) * 4) * Math.min(1, near.left) : 0; if (near) this.fireLight.position.set(near.x, 34, near.y);
-    this.flameM.count = this.flames; this.flameM.instanceMatrix.needsUpdate = this.flameM.instanceColor.needsUpdate = true;
+    let n = 0; for (const o of nades) { if (n >= 60) break; this.nadeM.setMatrixAt(n, compose(o.x, o.z, o.y, o.x / 14, o.id, o.y / 14)); this.blinkM.setMatrixAt(n++, compose(o.x, o.z + 4.5, o.y, 0, 0, 0, Math.sin(now / 45) > 0 ? 1.6 : 0.6)); }
+    for (const m of [this.nadeM, this.blinkM]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
   }
   drawFx(dt) {
     this.tracers = this.tracers.filter((e) => (e.life -= dt) > 0); let i = 0;
     for (const e of this.tracers) { const f = e.life / 0.06, L = e.A.distanceTo(e.B); this.tracerM.setMatrixAt(i++, new THREE.Matrix4().compose(v.addVectors(e.A, e.B).multiplyScalar(0.5), q.setFromUnitVectors(XAXIS, sc.subVectors(e.B, e.A).normalize()), sc.set(L, 0.9 * f, 0.9 * f))); }
     this.tracerM.count = i; this.tracerM.instanceMatrix.needsUpdate = true;
     this.booms = this.booms.filter((e) => (e.life -= dt) > 0).slice(-40); i = 0;
-    let c = 0; for (const e of this.booms) { const f = e.life / 0.35, r = e.r * (1 - f * f) * Math.min(1, f * 3), m = compose(e.x, 12, e.y, 0, 0, 0, r, r * 0.7, r); if (e.ice) this.iceM.setMatrixAt(c++, m); else this.boomM.setMatrixAt(i++, m); }
-    this.iceM.count = c; this.iceM.instanceMatrix.needsUpdate = true; this.boomM.count = i; this.boomM.instanceMatrix.needsUpdate = true;
+    for (const e of this.booms) { const f = e.life / 0.35, r = e.r * (1 - f * f) * Math.min(1, f * 3), m = compose(e.x, 12, e.y, 0, 0, 0, r, r * 0.7, r); this.boomM.setMatrixAt(i++, m); }
+    this.boomM.count = i; this.boomM.instanceMatrix.needsUpdate = true;
     this.gibs = this.gibs.filter((e) => (e.life -= dt) > 0); i = 0;
     for (const e of this.gibs) {
       e.vh -= 620 * dt; e.h += e.vh * dt; if (e.h < e.s / 2) { e.h = e.s / 2; e.vh *= -0.3; e.vx *= 0.5; e.vy *= 0.5; } e.x += e.vx * dt; e.y += e.vy * dt;

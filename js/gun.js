@@ -49,19 +49,14 @@ export class GunView {
     this.right = mesh([box(4.6, 4.2, 4, -1, -4.6, 0.3, SKIN), box(5, 1.2, 1.2, 3, -3.4, 1.6, SKIN), box(24, 5.4, 5.6, -13, -8.4, 1.6, SLEEVE, 0, 0.3)], this.root);
     this.left = mesh([box(4.6, 3.6, 4.4, 0, 0, 0, SKIN), box(1.4, 1.4, 5, 0.6, 1.8, 0.6, SKIN)], this.root);
     this.arm = mesh([box(1, 4.6, 4.6, 0, 0, 0, SLEEVE)], this.root); // stretched from the left hand to the elbow every frame
-    this.nades = [
-      [ball(2.6, 0, 0, 0, '#4d5d33'), cyl(1, 1.2, 1.6, 0, 2.8, 0, L, 8), box(1, 3.6, 1.1, 1.5, 1.7, 0, L, 0, 0.35)],
-      [cyl(1.8, 2, 5.5, 0, 0, 0, '#5d7f3a', 8), cyl(0.8, 1.4, 2.6, 0, 4, 0, '#5d7f3a', 8), box(1.4, 2, 1.4, 0, 5.8, 0, '#e8dcc0', 0.4, 0.2), ball(1.7, 0, 7.4, 0, '#ff9a3a'), ball(1, 0.2, 9.2, 0, '#ffd34a')],
-      [cyl(2, 2, 5.6, 0, 0, 0, '#5fc6ea', 10), cyl(2.1, 2.1, 0.9, 0, 1.2, 0, '#f2fbff', 10), cyl(0.9, 1.1, 1.4, 0, 3.5, 0, L, 8)],
-      [box(5.6, 3.4, 4, 0, 0, 0, '#d9a521'), cyl(1.3, 1.3, 0.6, -1.1, 1.9, 0, '#22262a', 10), box(0.5, 5, 0.5, 2.1, 3.6, 0, '#22262a')],
-    ].map((parts) => { const m = mesh(parts, this.root); m.scale.setScalar(0.72); m.visible = false; return m; }); this.nade = this.nades[0]; this.tossT = 1;
+    this.nade = mesh([ball(2.6, 0, 0, 0, '#4d5d33'), cyl(1, 1.2, 1.6, 0, 2.8, 0, L, 8), box(1, 3.6, 1.1, 1.5, 1.7, 0, L, 0, 0.35)], this.root); this.nade.scale.setScalar(0.72); this.nade.visible = false; this.tossT = 1;
     this.fireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 0), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.root.add(this.fireMesh);
     const shell = new THREE.BoxGeometry(1.6, 0.7, 0.7), sm = new THREE.MeshLambertMaterial({ color: BRASS }); this.shells = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(shell, sm); m.visible = false; this.scene.add(m); return { m, life: 0, v: new THREE.Vector3() }; }); this.shellAt = 0;
     this.gun = 0; this.draw = 0; this.kick = 0; this.lit = 0; this.since = 9; this.ads = this.run = this.busy = this.bob = this.swing = this.sway = this.spinV = this.float = 0; this.re = null; this.sound = () => {};
   }
   muzzle() { const k = this.ads; return new THREE.Vector3(mix(7.5, 0, k), mix(-7, -GUNS[this.gun].sight * 0.8, k), -14 - GUNS[this.gun].m * 0.8); } // in camera space
   fire(gun) { this.gun = gun; this.kick = 1; this.lit = 0.04; this.since = 0; this.spinV = 40; if (gun !== 2) this.eject(); }
-  toss(k = 0) { this.nade.visible = false; this.nade = this.nades[k]; this.tossT = 0; }
+  toss() { this.tossT = 0; }
   eject() {
     const s = this.shells[this.shellAt++ % this.shells.length]; s.life = 0.6; s.m.visible = true; const p = this.root.localToWorld(new THREE.Vector3(4, 1.5, 2)); s.m.position.copy(p); s.v.set(22 + Math.random() * 16, 26 + Math.random() * 14, 4 + Math.random() * 8);
   }

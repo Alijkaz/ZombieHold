@@ -5,7 +5,6 @@
 const T = {
   pistol: { f: ['pistol'], v: 0.75, echo: 0.35, far: 2.5 }, smg: { f: ['smg'], v: 0.6, echo: 0.4, far: 2.5, vary: 0.05 }, shotgun: { f: ['shotgun'], v: 0.95, echo: 0.5, far: 3 },
   rifle: { f: ['rifle'], v: 0.75, echo: 0.35, far: 3 }, minigun: { f: ['minigun'], v: 0.6, echo: 0.25, far: 3, vary: 0.05 }, turret: { f: ['smg'], v: 0.4, r: 0.82, echo: 0.3, far: 1.6, gap: 40 }, cannon: { f: ['cannon'], v: 0.8, echo: 0.5, far: 3 },
-  glass: { f: ['glass1', 'glass2'], v: 0.8, vary: 0.06, echo: 0.15, far: 2.5 }, ignite: { f: ['ignite'], v: 0.9, far: 2.5, echo: 0.15 }, ice: { f: ['ice'], v: 0.9, echo: 0.3, far: 2.5 },
   blast: { f: ['boom'], v: 1.1, r: 1.12, echo: 0.55, far: 4 }, toss: { f: ['grass2', 'grass3'], v: 0.5, r: 1.7 }, pin: { f: ['shell'], v: 0.9, r: 1.35 }, bounce: { f: ['casing1', 'casing2'], v: 1.3, r: 0.5, vary: 0.12, gap: 60 },
   boom: { f: ['boom'], v: 0.9, echo: 0.4, far: 3, gap: 60 },
   pistol_out: { f: ['pistol_out'], v: 0.4 }, pistol_in: { f: ['pistol_in'], v: 0.5 }, pistol_rack: { f: ['pistol_rack'], v: 0.55 }, smg_out: { f: ['smg_out'], v: 1 }, smg_in: { f: ['smg_in'], v: 0.55 }, smg_rack: { f: ['smg_rack'], v: 0.55 },
@@ -19,7 +18,7 @@ const T = {
   hammer: { f: ['hammer'], v: 0.6 }, metal: { f: ['metal'], v: 0.55, vary: 0.05 }, wood: { f: ['wood1', 'wood2'], v: 0.55, vary: 0.12, gap: 90 }, core: { f: ['metal'], v: 0.6, r: 0.6, vary: 0.08, gap: 110, echo: 0.2, far: 3 },
   cash: { f: ['cash'], v: 0.4, vary: 0 }, siren: { f: ['siren'], v: 0.3, vary: 0, echo: 0.3 },
 };
-const LOOPS = { hum: 4.2, night: 9.1, fire: 5 }; // loop length in seconds; the files hold it twice
+const LOOPS = { hum: 4.2, night: 9.1 }; // loop length in seconds; the files hold it twice
 
 export class Sound {
   constructor() { this.ac = null; this.buf = {}; this.last = {}; this.live = 0; this.muted = false; this.volume = 0.8; this.step = 0; this.beat = 0; this.nextGroan = 0; }
@@ -70,19 +69,6 @@ export class Sound {
     tail.connect(this.squash); if (t.echo) { const e = c.createGain(); e.gain.value = t.echo; tail.connect(e).connect(this.echo); }
     this.live++; s.onended = () => { this.live--; }; s.start(at, pick.at);
   }
-  // one crackling loop per fire, at most four
-  fires(list) {
-    const c = this.ac, o = this.buf.fire, on = (this.burning = this.burning || new Map()); if (!o) return;
-    for (const f of list) if (!on.has(f.id) && on.size < 4) {
-      const s = c.createBufferSource(), g = c.createGain(), p = this.panner(1.4), at = 0.2 + Math.random() * LOOPS.fire; s.buffer = o.b; s.loop = true; s.loopStart = 0.2; s.loopEnd = 0.2 + LOOPS.fire; s.playbackRate.value = 0.92 + Math.random() * 0.16;
-      g.gain.value = 0; g.gain.setTargetAtTime(0.9, c.currentTime, 0.2); p.positionX.value = f.x; p.positionY.value = 10; p.positionZ.value = f.y; s.connect(g).connect(p).connect(this.squash); s.start(0, at); on.set(f.id, { s, g });
-    }
-    for (const [id, x] of on) if (!list.some((f) => f.id === id)) { x.g.gain.setTargetAtTime(0, c.currentTime, 0.25); x.s.stop(c.currentTime + 1.5); on.delete(id); }
-  }
-  beep(x, y, r) { // decoy
-    const c = this.ac; if (!c || this.muted || c.state !== 'running') return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(), p = this.panner(2.5); o.type = 'square'; o.frequency.value = 1250 * r; p.positionX.value = x; p.positionY.value = 5; p.positionZ.value = y;
-    g.gain.setValueAtTime(0.13, t); g.gain.setValueAtTime(0.13, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); o.connect(g).connect(p).connect(this.squash); o.start(t); o.stop(t + 0.1);
-  }
   thump(t, v) { const c = this.ac, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.12); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.17); o.connect(g).connect(this.squash); o.start(t); o.stop(t + 0.18); }
   tick(kill, head) { // hit marker
     const c = this.ac; if (!c || this.muted) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(head ? 1900 : kill ? 1100 : 1400, t); if (kill) o.frequency.exponentialRampToValueAtTime(head ? 2600 : 700, t + 0.08);
@@ -99,7 +85,6 @@ export class Sound {
     for (const p of s.players) { // teammates
       if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !(p.z > 1)) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true); } this.mates.set(p.id, o);
     }
-    this.fires(s.fires);
     const now = performance.now();
     if (now > this.nextGroan && s.zombies.length) { // the closer they are, the more you hear them
       const near = s.zombies.filter((z) => Math.hypot(z.x - s.x, z.y - s.y) < 620); this.nextGroan = now + (260 + Math.random() * 900) / (1 + near.length / 25);
