@@ -35,7 +35,7 @@
   // its cash below, so a wave is worth about the same money however hard it is. hp = how much a zombie takes, hit = how hard it hits
   const MODES = {
     easy: { name: 'Easy', info: 'Smaller hordes that hit softly', horde: 1.2, hp: 0.85, hit: 0.65 },
-    normal: { name: 'Normal', info: 'The game as it is meant to be', horde: 2, hp: 1, hit: 1 },
+    normal: { name: 'Normal', info: 'The game as it is meant to be', horde: 2, hp: 0.95, hit: 0.95 },
     hard: { name: 'Hard', info: 'Bigger hordes, tougher zombies', horde: 2.7, hp: 1.15, hit: 1.3 },
     impossible: { name: 'Impossible', info: 'Nearly twice the zombies. Good luck', horde: 3.8, hp: 1.35, hit: 1.8 },
   };
