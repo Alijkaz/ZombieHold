@@ -198,8 +198,8 @@ const setMode = (m) => {
 };
 addEventListener('keydown', (e) => {
   if (typing) { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeChat(); } else if (e.key === 'Tab' || (e.key === 'Enter' && e.repeat)) e.preventDefault(); return; } // the rest is for the text field
-  if (!me || e.metaKey || e.altKey) return; if (cur.ph === 'drive' && !['Escape', 'KeyY', 'KeyM', 'KeyV'].includes(e.code) && $('pause').hidden) return;
-  if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyY', 'KeyN', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
+  if (!me || e.metaKey || e.altKey) return; if (cur.ph === 'drive' && !['Escape', 'KeyT', 'KeyM', 'KeyV'].includes(e.code) && $('pause').hidden) return;
+  if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyN', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
   if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { resume(); } return; }
   if (e.code === 'Escape') { if (!e.repeat) pause(); return; }
   if (soft && !e.repeat) lock();
@@ -209,7 +209,7 @@ addEventListener('keydown', (e) => {
   else if (MODES[e.code]) setMode(MODES[e.code]);
   else if (/^Digit[1-9]$/.test(e.code)) { const i = GUNS.findIndex((g, k) => priv.guns[k] && priv.guns.slice(0, k + 1).filter(Boolean).length === +e.code[5]); if (i >= 0) pickGun(i); } // 1 = my first gun, 2 = my second...
   else if (e.code === 'KeyR') send({ t: 'reload' });
-  else if (e.code === 'KeyY') send({ t: 'ready' });
+  else if (e.code === 'KeyT') send({ t: 'ready' });
   else if (e.code === 'KeyN') { if (cur.ph === 'prep') { if (cur.host === myId) send({ t: 'skip' }); else note('Only the host can start the wave early'); hud(); } }
   else if (e.code === 'KeyH') send({ t: 'help' });
   else if (e.code === 'KeyG') toss();
@@ -217,7 +217,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyE') use();
   else if (e.code === 'KeyV') voice.press(true);
   else if (e.code === 'KeyM') flipSound();
-  else if (e.code === 'KeyT' || e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); openChat(); }
+  else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); openChat(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') closeWheel(); if (e.code === 'KeyV') voice.press(false); });
 addEventListener('blur', () => { closeChat(); closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; touch.reset(); });
@@ -506,10 +506,10 @@ function hud() {
   const tm = touch.on, safe = p[15] && cur.ph === 'wave' && !dead ? `Nothing can hurt you for ${p[15]}s` : '', aimed = mode === 'up' && !dead ? builds.get(aimTile()[1] * W + aimTile()[0]) : null, price = aimed && upCost(aimed.k, aimed.n);
   const upSay = mode !== 'up' ? '' : !aimed ? 'Aim at a barricade to make it stronger' : !price ? (BUILDS[aimed.k].ups ? 'This barricade is as strong as it gets' : 'Only barricades can be upgraded') : `Upgrade ${aimed.n + 1} of ${BUILDS[aimed.k].ups.length}: $${price}${p[8] < price ? `, $${price - p[8]} short` : ''}`;
   if (mode === 'up') text($('help'), upSay + (tm ? '' : '. Right click to cancel')); else if (safe && !mode) text($('help'), safe); else if (tm) text($('help'), mode === 'fix' ? 'Hold the button on a damaged building close to you' : mode === 'take' ? 'Pick up an undamaged building' : mode ? `${BUILDS[mode].name}: ${priv.stock[mode]} left` : prep && allFit ? 'The car is ready. Get in, or start the next wave' : prep ? `The shop is at the ${shopNow().gate} ${level.way}` : '');
-  else text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press Y when ready (${ready}/${cur.p.length})${skip}` : '');
+  else text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})${skip}` : '');
   // money earned pops up next to the crosshair, adding up while you keep killing
   if (cashWas !== null && p[8] > cashWas && !prep) { gain = now - gainAt < 1200 ? gain + p[8] - cashWas : p[8] - cashWas; gainAt = now; text($('gain'), '+$' + gain); } cashWas = p[8]; isOn($('gain'), 'show', now - gainAt < 1200 && !wheel.isOpen);
-  if (!hinted && cur.p.length > 1) { hinted = true; if (!tm) note('Press T to chat'); }
+  if (!hinted && cur.p.length > 1) { hinted = true; if (!tm) note('Press Enter to chat'); }
   feed = feed.filter((f) => now - f.at < 7000); text($('feed'), (tm ? feed.slice(-3) : feed).map((f) => f.m).join('\n'));
 }
 
@@ -542,7 +542,7 @@ const mixAngle = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) *
 let told = '';
 function tell(scene, now) { // the film, and the words of the story
   const film = !!me && !!cur && cur.ph === 'drive', t = (now - (film ? filmAt : arrivedAt)) / 1000, story = STORY[lv], line = !me ? '' : film ? lineAt(story.film, t) : t < 9 && cur.ph === 'prep' ? story.intro : '';
-  document.body.classList.toggle('film', film); $('fade').style.opacity = !me ? 0 : film ? Math.max(1 - t / 0.9, (t - level.drive + 1.6) / 1.4) : 1 - t / 1.6; const key = (film ? '' : level.name) + line; $('skip').hidden = !film; if (film) { const r = cur.p.filter((q) => q[10]).length; text($('skip'), `${touch.on ? 'Tap' : 'Y'} to skip${cur.p.length > 1 ? ` (${r}/${cur.p.length})` : ''}`); }
+  document.body.classList.toggle('film', film); $('fade').style.opacity = !me ? 0 : film ? Math.max(1 - t / 0.9, (t - level.drive + 1.6) / 1.4) : 1 - t / 1.6; const key = (film ? '' : level.name) + line; $('skip').hidden = !film; if (film) { const r = cur.p.filter((q) => q[10]).length; text($('skip'), `${touch.on ? 'Tap' : 'T'} to skip${cur.p.length > 1 ? ` (${r}/${cur.p.length})` : ''}`); }
   if (told !== key) { told = key; $('story').hidden = !line; $('story').firstElementChild.textContent = film ? '' : level.name; $('story').lastElementChild.textContent = line; $('story').style.animation = 'none'; void $('story').offsetWidth; $('story').style.animation = ''; }
   if (!film) return; const f = view.film; scene.film = { t, colors: cur.p.map((p) => View.color(p[0])) }; const revs = f.v / 640; f.sound = (k) => snd.play(k === 'bang' ? 'bang' : 'crash'); snd.engine(t < 0.7 || t > level.drive - 1.5 || (!f.final && t > 13.6) ? 0 : 0.4, t < 1.4 ? 0.25 : 0.2 + revs * 0.75 + Math.sin(t * 2) * 0.02); snd.rain(f.final ? 1 - revs * 0.6 : Math.min(1, Math.max(0, (t - 8) / 4)));
 }

@@ -14,7 +14,7 @@ Set `PORT` to use another port. Players pick a server from the list or create on
 
 **Zombies** dig themselves out of the ground around the gates. Now and then a hurt one loses its legs and crawls on, more often after a grenade or a shot in the legs. Every wave pays more than the one before (`pay` in `js/shared.js`). When you die you come back after a while, and nothing can hurt you for the first 3 seconds.
 
-**Between waves** press `Y` when you're ready; the wave starts when everyone is, or when the time is up. The host (whoever has been on the server longest, so normally its creator) can start it right away with `N`.
+**Between waves** press `T` when you're ready; the wave starts when everyone is, or when the time is up. The host (whoever has been on the server longest, so normally its creator) can start it right away with `N`.
 
 **The shopkeeper** sets up a stall at another way in after each wave (yellow dot on the radar, and on the compass). Press `B` there to buy car parts, buildings and grenades, or to sell buildings you carry. During a wave the shop is closed. Hold `Q` for the build wheel (place, repair, pick up) and press `G` to throw a grenade. Damage stays between waves; repairs are free and four times faster between waves. When you drive on, buildings that still stand come along.
 
@@ -22,7 +22,7 @@ You can climb onto turrets, cannons and the car: jump at them. Zombies next to y
 
 **Barricades** cost $15 and can be upgraded three times where they stand ($20, $25, $30): look at one and press `F`, or use the build wheel. This works during waves too.
 
-**Chat** with `T` or `Enter`; everyone on the server can read it. Hold `V` to talk to players near you.
+**Chat** with `Enter`; everyone on the server can read it. Hold `V` to talk to players near you.
 
 **Settings** (home screen, or `Esc` while playing): mouse speed, field of view, HUD size, sound on or off, volume and voice chat. The sound switch (also `M`) and the volume count for everything you hear, voices too. They are saved in your browser.
 
