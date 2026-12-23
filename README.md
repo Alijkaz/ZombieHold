@@ -28,4 +28,5 @@ Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minut
 - `js/art.js`: models of people, zombies, trees and buildings
 - `js/car.js`: the car, and smoke
 - `js/drive.js`, `js/story.js`: the film between levels, and the words of the story
+- `icons/`: the game's icon. `icon.svg` is the source; the PNGs are the same picture with square corners
 - `server.js`: static files, server list, limits and WebSockets
