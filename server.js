@@ -96,13 +96,14 @@ wss.on('connection', (ws, req) => {
     if (!m || typeof m !== 'object') return;
     if (me) { if (me.ws !== ws) return; if (m.t === 'bye') { bye = true; ws.close(); } else room.message(me, m); return; }
     if ((m.t !== 'join' && m.t !== 'create') || ws.readyState !== 1) return;
+    const name = str(m.name, 14); if (!name && m.key === undefined) { ws.close(4000, 'Enter your name first.'); return; }
     const got = enter(m, ip); if (typeof got === 'string') { ws.close(4000, got); return; }
     room = got; room.emptyAt = 0;
     // the building list is only sent when it changes, so never drop a snapshot: cut off hopelessly slow clients instead
     const send = (s) => { if (ws.readyState !== 1) return; if (ws.bufferedAmount > 1e6) ws.terminate(); else ws.send(s); };
     if (m.key !== undefined) { // back after a lost connection
       me = returning(room, m.key); const old = me.ws; me.ws = ws; room.back(me, send); if (old.readyState < 2) old.close(4001, 'You are playing in another window.');
-    } else { me = room.join(str(m.name, 14) || 'Survivor', send); me.ws = ws; me.key = crypto.randomBytes(16).toString('hex'); }
+    } else { me = room.join(name, send); me.ws = ws; me.key = crypto.randomBytes(16).toString('hex'); }
     ws.send(JSON.stringify({ t: 'hi', id: me.id, key: me.key, server: room.name, title: room.title, mode: room.mode.name, pin: room.pin }));
   });
   ws.on('close', () => { if (!me || me.ws !== ws) return; if (bye) room.leave(me); else { room.drop(me); me.awayAt = Date.now(); } if (!room.players.size) room.emptyAt = Date.now(); });

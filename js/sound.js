@@ -94,7 +94,7 @@ export class Sound {
     if (this.nightG) { this.engine(s.running ? 0.22 / (1 + Math.hypot(s.x - s.core.x, s.y - s.core.y) / 130) : 0, 0); this.rain(s.level.theme === 'jungle' ? 1 : 0); this.nightG.gain.setTargetAtTime(s.wave ? 0.09 : 0.05, c.currentTime, 1.5); }
     if (!me.dead && !me.air) { this.step += me.speed * s.dt; if (this.step > (me.speed > 230 ? 92 : 62)) { this.step = 0; this.foot(s.x, s.y, s.low ? 0.3 : me.speed > 230 ? 1.25 : 0.9, false, s.level); } }
     for (const p of s.players) { // teammates
-      if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !(p.z > 1)) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true, s.level); } this.mates.set(p.id, o);
+      if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !p.air) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true, s.level); } this.mates.set(p.id, o);
     }
     const now = performance.now();
     if (now > this.nextGroan && s.zombies.length) { // the closer they are, the more you hear them

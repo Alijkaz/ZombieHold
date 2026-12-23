@@ -56,6 +56,12 @@ export function makeCar() {
   };
   const lampMat = new THREE.MeshBasicMaterial({ color: '#55564f' }), lamps = [15, -15].map((z) => { const m = new THREE.Mesh(round(3.8, 1.2, 10).rotateY(Math.PI / 2), lampMat); m.position.set(58.3, 21.5, z); shell.add(m); return m; });
   const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 4, 8), new THREE.MeshBasicMaterial({ color: '#ffd08a' })); lantern.position.set(8, 53, 12); shell.add(lantern); put(model([box(4.5, 1, 4.5, 8, 50.6, 12, DARK), box(4.5, 1, 4.5, 8, 55.4, 12, DARK)]), 0, 0, 0, shell);
+  // Pack a Punch in the trunk: tailgate down, a humming violet machine inside
+  const trunk = new THREE.Group(), glow = new THREE.MeshBasicMaterial({ color: '#a04dff' }); shell.add(trunk); trunk.visible = false;
+  put(model([box(13, 1.6, 34, -64, 14.5, 0, FADED), box(12, 0.6, 30, -64, 15.6, 0, '#3a3440'), box(3, 24, 34, -58, 30, 0, '#2a2530'), box(5, 3, 36, -58.5, 42.5, 0, '#5a4a28'), ...[-15.5, 15.5].map((z) => box(5, 24, 3, -58.5, 30, z, '#5a4a28')), // frame
+    ...[-9, 0, 9].map((z) => box(3, 4, 5, -60, 21, z, '#8b8d88')), box(4, 2, 26, -61, 17, 0, '#6d6a64'), cyl(1.4, 1.4, 16, -56, 52, 13, '#8b8d88', 8), cyl(1.4, 1.4, 12, -56, 50, -13, '#8b8d88', 8)]), 0, 0, 0, trunk);
+  const cogs = [[-6, 32, 6], [6, 34, 4.5]].map(([z, y, r]) => { const m = new THREE.Mesh(model([at(round(r, 1.5, 9).rotateY(Math.PI / 2), 0, 0, 0, '#c4a05a'), ...[0, 1, 2, 3].map((i) => ({ ...box(1.4, r * 2.5, 1.6, 0, 0, 0, '#c4a05a'), g: new THREE.BoxGeometry(1.4, r * 2.5, 1.6).rotateX((i * Math.PI) / 4) }))]), solidMat); m.position.set(-60.4, y, z); trunk.add(m); return m; });
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.8, 20, 27), glow); core.position.set(-59.7, 30, 0); trunk.add(core);
   const crew = new THREE.Group(); shell.add(crew);
   return {
     g, shell, wheels, lamps, open: 1, key: '',
@@ -68,6 +74,9 @@ export function makeCar() {
     seat(colors) { // who's in the car
       const key = colors.join(); if (key === this.key) return; this.key = key; for (const m of crew.children) m.geometry.dispose(); crew.clear();
       colors.slice(0, 8).forEach((c, i) => { const [x, z, up] = seats[i]; const k = up ? 0.95 : 0.72; put(playerModel(c), x, (up ? 51 : 24) - 16 * k, z, crew).scale.setScalar(k); });
+    },
+    punch(now, busy) { // the cogs race and the light flickers while a gun is in there
+      trunk.visible = true; const k = busy ? 0.6 + Math.random() * 0.4 : 0.5 + Math.sin(now / 500) * 0.12; glow.color.setRGB(0.42 * k, 0.12 * k, 0.8 * k); cogs[0].rotation.x = now / (busy ? 90 : 900); cogs[1].rotation.x = -now / (busy ? 68 : 680);
     },
     // idle = engine on, open = bonnet up
     update(dt, now, idle, open) {

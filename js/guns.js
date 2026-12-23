@@ -6,6 +6,15 @@ export const BRASS = '#d9a93a';
 const BLACK = '#1d2022', STEEL = '#3a4146', GREY = '#5d676d', BARE = '#8c969b', RUBBER = '#141516', WOOD = '#7d4a26', DARKWOOD = '#4c2b15', TAN = '#8b7850', OLIVE = '#4f5a37', RED = '#a62a1e', WHITE = '#e8e6da';
 const GLOW = [0.5, 2.2, 0.5], REDDOT = [4, 0.25, 0.15]; // brighter than white: still visible at night
 export const gunMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#4a4f52', shininess: 28 }); // metal catches the light
+// Pack a Punch: glowing violet veins crawling over the metal
+export const punchTime = { value: 0 };
+export const punchMat = new THREE.MeshPhongMaterial({ vertexColors: true, color: '#8d7fb5', specular: '#b79aff', shininess: 60 });
+punchMat.onBeforeCompile = (s) => {
+  s.uniforms.uT = punchTime; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform float uT;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    float vein = abs(sin(vP.x * 0.55 + sin(vP.y * 1.3 + uT) * 1.7 + vP.z * 0.6) + sin(vP.y * 1.1 - vP.z * 0.9 + vP.x * 0.3 - uT * 0.7));
+    totalEmissiveRadiance += vec3(0.55, 0.12, 1.0) * (smoothstep(0.3, 0.02, vein) * 1.3 + 0.06);`);
+};
 
 const make = (seed, f) => { const s = new Shape(seeded(seed), 0.04); f(s); return s.part(); };
 const both = (f) => { f(-1); f(1); };

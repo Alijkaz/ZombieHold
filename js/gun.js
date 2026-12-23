@@ -2,7 +2,7 @@
 // drawn on top of the world so it never pokes through walls. Gun space: +x forward, +y up, +z right, barrel on the x axis.
 import * as THREE from '../lib/three.min.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
-import { GUNS, BRASS, gunMat, rightHand, leftHand, rightSleeve, leftSleeve } from './guns.js';
+import { GUNS, BRASS, gunMat, punchMat, rightHand, leftHand, rightSleeve, leftSleeve } from './guns.js';
 const L = '#737d83', X = Math.PI / 2;
 const FIRE = [ // back = recoil push, up = muzzle climb
   { back: 2.4, up: 0.13 }, { back: 1.2, up: 0.03 }, { back: 5, up: 0.24 }, { back: 1.8, up: 0.045 }, { back: 1, up: 0.02 },
@@ -39,7 +39,7 @@ export class GunView {
   render(s, aspect, night) {
     const { dt } = s, ease = (k) => Math.min(1, dt * k), to = (key, on, k) => { this[key] += ((on ? 1 : 0) - this[key]) * ease(k); };
     if (s.gun !== this.gun) { this.gun = s.gun; this.draw = 1; this.re = null; this.since = 9; }
-    this.guns.forEach((g, i) => { g.g.visible = i === this.gun; }); const G = this.guns[this.gun], d = G.d, F = FIRE[this.gun], shotgun = this.gun === 2;
+    this.guns.forEach((g, i) => { g.g.visible = i === this.gun; }); const G = this.guns[this.gun]; if (G.punched !== !!s.punched) { G.punched = !!s.punched; for (const m of [G.body, G.mag, G.slide, G.spin]) if (m) m.material = s.punched ? punchMat : gunMat; } this.fireMesh.material.color.set(s.punched ? '#c08aff' : '#ffe08a'); const d = G.d, F = FIRE[this.gun], shotgun = this.gun === 2;
     this.draw *= Math.exp(-dt * 7); this.kick *= Math.exp(-dt * (shotgun ? 8 : 15)); this.lit = Math.max(0, this.lit - dt); const before = this.since; this.since += dt;
     to('ads', s.aim && !s.reloading && !s.run, 14); to('run', s.run && !s.reloading, 9); to('busy', s.building, 10); to('bob', s.moving, 8); if (s.moving) this.swing += dt * (s.run ? 13 : s.low ? 5 : 9);
     const turn = Math.atan2(Math.sin(s.a - (this.pa ?? s.a)), Math.cos(s.a - (this.pa ?? s.a))); this.pa = s.a; this.sway = clamp(this.sway * Math.exp(-dt * 10) + turn * 0.3, -0.12, 0.12);

@@ -11,6 +11,8 @@
   // The car everyone protects: three tiles long, nose to the east, at the same spot on every map. w, h = its size on the map
   const CORE = { x: 30.5 * T, y: 20.5 * T, w: 3 * T, h: T, hp: 1000, reach: 110, tiles: [[29, 20], [30, 20], [31, 20]] }; // reach = how close you must be to get in
   const nearCar = (x, y) => ({ x: Math.max(CORE.x - CORE.w / 2, Math.min(CORE.x + CORE.w / 2, x)), y: Math.max(CORE.y - CORE.h / 2, Math.min(CORE.y + CORE.h / 2, y)) }); // the closest point of the car
+  const atTrunk = (o) => { const back = CORE.x - CORE.w / 2 - o.x; return back > 0 && back < 100 && Math.abs(o.y - CORE.y) < 45; };
+  const carTop = (tx) => (tx * T > CORE.x ? 29 : 52); // you can stand on the bonnet and on the roof
   const carDist = (o) => { const p = nearCar(o.x, o.y); return Math.hypot(p.x - o.x, p.y - o.y); };
 
   // The shop: open between waves, closed during one, and at another gate after each wave. The ground around the gates can't be built on, so the stall
@@ -28,8 +30,11 @@
   ];
   // Upgrades for guns you own, sold at the shop: the price of each step. Every step adds these shares of the gun's own numbers (reload: takes off)
   const TUNE = { cost: [[150, 300, 550], [250, 500, 900], [350, 650, 1150], [600, 1100, 1800], [1200, 2200, 3400]], dmg: 0.25, mag: 0.2, spare: 0.2, reload: 0.1 };
+  // Pack a Punch, in the trunk of the car, also during waves: a new name, colour and bigger numbers on top of the upgrades. time = seconds your gun is in there
+  const PUNCH = { cost: 2500, time: 3.5, dmg: 2, mag: 1.5, spare: 1.5, names: ['Last Word', 'Buzzkill', 'Dirt Nap', 'Long Goodbye', 'Rainmaker'] };
   const TUNED = GUNS.map((g, i) => [0, ...TUNE.cost[i]].map((_, n) => ({ ...g, dmg: g.dmg * (1 + TUNE.dmg * n), mag: Math.round(g.mag * (1 + TUNE.mag * n)), spare: Math.round(g.spare * (1 + TUNE.spare * n)), reload: g.reload * (1 - TUNE.reload * n) })));
-  const gunOf = (i, n) => TUNED[i][n || 0]; // gun i after n upgrades
+  const PUNCHED = TUNED.map((all, i) => all.map((g) => ({ ...g, name: PUNCH.names[i], dmg: g.dmg * PUNCH.dmg, mag: Math.round(g.mag * PUNCH.mag), spare: Math.round(g.spare * PUNCH.spare) })));
+  const gunOf = (i, n, punched) => (punched ? PUNCHED : TUNED)[i][n || 0]; // gun i after n upgrades
   const RACK = 85; // how close you must be to a gun on a wall to buy it. Works during waves too
   // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
   // fuse in s, dmg at the centre (edge = 35%)
@@ -44,11 +49,12 @@
     impossible: { name: 'Impossible', info: 'Nearly twice the zombies. Good luck', horde: 3.8, hp: 1.35, hit: 1.8 },
   };
   // ups = upgrades for one that stands on the map: the price of each step and the health it then has
+  // top = how high you stand on it
   // solid = blocks players (zombies are always blocked, and chew through)
   const BUILDS = {
     wall: { name: 'Barricade', info: 'Holds zombies up, you can walk over it', bulk: 5, key: 'Q', cost: 15, hp: 250, solid: false, ups: [{ cost: 20, hp: 425 }, { cost: 25, hp: 650 }, { cost: 30, hp: 950 }] },
-    gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, range: 230, dmg: 11, rate: 4, push: 0.6 },
-    cannon: { name: 'Cannon', info: 'Slow, hits whole groups', key: 'F', cost: 550, hp: 250, solid: true, range: 300, dmg: 70, rate: 0.6, splash: 75 },
+    gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, top: 38, range: 230, dmg: 11, rate: 4, push: 0.6 },
+    cannon: { name: 'Cannon', info: 'Slow, hits whole groups', key: 'F', cost: 550, hp: 250, solid: true, top: 40, range: 300, dmg: 70, rate: 0.6, splash: 75 },
   };
   const buildHp = (k, n) => (n ? BUILDS[k].ups[n - 1].hp : BUILDS[k].hp); // full health of a building after n upgrades
   const upCost = (k, n) => BUILDS[k].ups?.[n || 0]?.cost; // price of its next upgrade, undefined = there is none
@@ -152,14 +158,14 @@
     for (const [x, y] of CORE.tiles) map[y * W + x] = 4;
     const solid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || map[ty * W + tx] !== 0, isWet = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && wet[ty * W + tx] === 1;
     return {
-      ...d, trees, map, wet, solid, isWet, canBuild: (tx, ty) => !solid(tx, ty) && !nearGate(tx, ty) && !isWet(tx, ty),
+      ...d, trees, map, wet, solid, isWet, isCar: (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && map[ty * W + tx] === 4, canBuild: (tx, ty) => !solid(tx, ty) && !nearGate(tx, ty) && !isWet(tx, ty),
       shopTile: (i, tx, ty) => { const q = d.shops[i]; return ty === Math.floor(q.y / T) && (tx === q.x / T || tx === q.x / T - 1); },
       gunAt: (o) => { let best = RACK, i = -1; d.guns.forEach((g, j) => { const q = Math.hypot(g.x - o.x, g.y - o.y); if (q < best && Math.cos(g.face) * (o.x - g.x) + Math.sin(g.face) * (o.y - g.y) > 0) { best = q; i = j; } }); return i; }, // the wall gun within reach, or -1
       hard: (tx, ty) => d.roads.some(([x, y, w, h]) => tx > x && tx < x + w && ty > y && ty < y + h) || d.bridges.some(([x, y, w, h]) => tx > x && tx < x + w && ty > y && ty < y + h), // for footsteps
     };
   }
   const crowd = (players) => 1 + 0.6 * (Math.max(1, players) - 1); // more players: more zombies, and dearer car parts
-  const pay = (wave) => 1 + 0.35 * (wave - 1); // each wave adds 35% of what the first one pays, for kills and for clearing it
+  const pay = (wave) => 1 + 0.5 * (wave - 1); // each wave adds 50% of what the first one pays, for kills and for clearing it
   const partCost = (part, players) => Math.round((part.cost * crowd(players)) / 10) * 10;
 
   // push a circle out of every solid tile it overlaps
@@ -178,12 +184,18 @@
     }
     o.x = Math.max(r, Math.min(W * T - r, o.x)); o.y = Math.max(r, Math.min(H * T - r, o.y));
   }
+  const LEDGE = 22; // how much higher than your feet something may be to pull yourself up onto it
+  // wall(tx, ty) = walls, the car and the stall. buildAt(tx, ty) = the building there, if any
+  function makeWorld(level, wall, buildAt) {
+    const top = (x, y) => { const b = buildAt(x, y); return b ? BUILDS[b.k].top || PLAYER.step : level().isCar(x, y) ? carTop(x) : level().isWet(x, y) ? PLAYER.wade : 0; };
+    return { floor: top, wet: (x, y) => level().isWet(x, y), solid: (x, y, z) => { const b = buildAt(x, y); if (wall(x, y) && !level().isCar(x, y)) return true; return (level().isCar(x, y) || (!!b && BUILDS[b.k].solid)) && top(x, y) > z + LEDGE; } };
+  }
   // One movement step. p = { x, y, z, vx, vy, vz }, z = feet height.
   // keys bitmask: 1 forward, 2 back, 4 left, 8 right, 16 run (forward only), 32 crouch, 64 jump; relative to the look
   // direction `a`. On the ground you reach walking speed almost at once. In the air you keep your momentum, and steering
   // sideways while turning the same way adds a little speed (Quake-style air strafing). Jumping again on landing skips
   // the ground friction, so chained hops keep that speed: bunny hopping. Holding jump hops automatically.
-  // world = { solid(tx, ty), floor(tx, ty), wet(tx, ty) } where floor is the standing height of a tile
+  // world = { solid(tx, ty, z), floor(tx, ty), wet(tx, ty) }: what stops someone whose feet are at z, and the standing height of a tile
   function movePlayer(p, keys, a, world) {
     const floor = () => world.floor(Math.floor(p.x / T), Math.floor(p.y / T));
     let f = (keys & 1 ? 1 : 0) - (keys & 2 ? 1 : 0), r = (keys & 8 ? 1 : 0) - (keys & 4 ? 1 : 0);
@@ -195,17 +207,19 @@
       const v = PLAYER.speed * (world.wet && world.wet(Math.floor(p.x / T), Math.floor(p.y / T)) ? WADE : 1) * (keys & 32 ? PLAYER.crouch : keys & 16 && f > 0 ? PLAYER.run : 1);
       p.vx += (wx * v - p.vx) * JUMP.grip; p.vy += (wy * v - p.vy) * JUMP.grip;
     } else if (f || r) {
-      const add = JUMP.air - (p.vx * wx + p.vy * wy); // only up to a small speed in the wanted direction
+      const up = world.floor(Math.floor((p.x + wx * (PLAYER.r + 8)) / T), Math.floor((p.y + wy * (PLAYER.r + 8)) / T)), edge = up > p.z && up <= p.z + LEDGE; // something to climb onto right ahead
+      if (edge) p.vz = Math.max(p.vz, 70); // hold on and pull yourself up
+      const add = (edge ? 130 : JUMP.air) - (p.vx * wx + p.vy * wy); // only up to a small speed in the wanted direction
       if (add > 0) { p.vx += wx * add; p.vy += wy * add; }
       const v = Math.hypot(p.vx, p.vy); if (v > JUMP.max) { p.vx *= JUMP.max / v; p.vy *= JUMP.max / v; }
     }
-    const x = p.x, y = p.y, dx = p.vx * DT, dy = p.vy * DT;
-    p.x += dx; p.y += dy; collide(p, PLAYER.r, world.solid);
+    const x = p.x, y = p.y, dx = p.vx * DT, dy = p.vy * DT, fast = Math.hypot(p.vx, p.vy);
+    p.x += dx; p.y += dy; collide(p, PLAYER.r, (tx, ty) => world.solid(tx, ty, p.z));
     if (Math.abs(p.x - x - dx) + Math.abs(p.y - y - dy) > 1e-6) { // slid along something: lose the speed that went into it
-      p.vx = (p.x - x) / DT; p.vy = (p.y - y) / DT; const v = Math.hypot(p.vx, p.vy); if (v > JUMP.max) { p.vx *= JUMP.max / v; p.vy *= JUMP.max / v; }
+      p.vx = (p.x - x) / DT; p.vy = (p.y - y) / DT; const v = Math.hypot(p.vx, p.vy); if (v > fast) { p.vx *= fast / v; p.vy *= fast / v; } // being pushed off a ledge gives no speed
     }
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, SHOP, RACK, MODES, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
 });

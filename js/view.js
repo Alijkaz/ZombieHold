@@ -3,7 +3,7 @@
 // one vertex-coloured mesh per model and drawn with instancing, so hundreds of zombies stay cheap.
 import * as THREE from '../lib/three.min.js';
 import { GunView } from './gun.js';
-import { gunGeometry, heldGun, gunMat } from './guns.js';
+import { gunGeometry, heldGun, gunMat, punchMat, punchTime } from './guns.js';
 import { COLORS, playerModel, playerLeg, keeperBody, keeperHead, stallModel } from './people.js';
 import { makeCar, Smoke } from './car.js';
 import { buildLand, dropLand, Rain, THEMES } from './land.js';
@@ -80,7 +80,7 @@ export class View {
     this.scene.add(this.flash, this.blast, this.glow);
     this.torch = new THREE.SpotLight('#fff1d0', 0, 900, 0.5, 0.7, 0.8); this.scene.add(this.torch, this.torch.target);
     const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(90, 3), new THREE.MeshBasicMaterial({ color: '#f2efdc', fog: false })); this.moon = moon; this.scene.add(moon);
-    this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene);
+    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 78, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene);
     this.buildDynamic(); this.setLevel(0); this.film = new Drive(r); r.autoClear = false; r.info.autoReset = false; this.gun = new GunView(r); this.clear();
   }
   add(geo, material = solidMat, cast = true) { const m = new THREE.Mesh(geo, material); m.castShadow = cast; m.receiveShadow = true; this.scene.add(m); return m; }
@@ -103,8 +103,8 @@ export class View {
     this.chalk = this.chalk || new THREE.MeshBasicMaterial({ color: '#e9e4cf' }); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = mesh(geo, this.chalk, 2.9, k, 0.01); q.position.x += a * 0.9; q.position.y += b * 0.9; }
     this.rackMat = this.rackMat || new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0.05 }); mesh(geo, this.rackMat, 3 + (size.z * k) / 2, k).castShadow = true; g.position.set(x, 46, y); g.rotation.y = Math.PI / 2 - face; this.scene.add(g); return g;
   }
-  drawCar({ now, dt, carHp = 1000, aboard }) { // steam from a broken radiator, black smoke when it has taken a beating
-    const { car } = this, x = CORE.x, y = CORE.y; car.update(dt, now, car.ready, !car.ready); car.seat(aboard || []);
+  drawCar({ now, dt, carHp = 1000, aboard, packing }) { // steam from a broken radiator, black smoke when it has taken a beating
+    const { car } = this, x = CORE.x, y = CORE.y; car.update(dt, now, car.ready, !car.ready); car.seat(aboard || []); car.punch(now, packing); punchTime.value = now / 700; this.punchLight.intensity = packing ? 30 + Math.random() * 30 : 12 + Math.sin(now / 500) * 3; if (packing && Math.random() < dt * 14) this.spray(x - 62, y, 2, '#c08aff', 120, 32);
     if (now > this.puffAt) { const bad = carHp < 350; this.puffAt = now + (bad ? 90 : 160); if (bad) this.smoke.puff(x + 40, 30, y + (Math.random() - 0.5) * 20, { color: '#26282a', size: 12, up: 55, life: 2.4 }); else if (car.steams) this.smoke.puff(x + 48, 28, y + (Math.random() - 0.5) * 20, { size: 8 }); else if (car.ready) this.smoke.puff(x - 62, 9, y + 12, { color: '#777a76', size: 5, up: 12, vx: -26, life: 1.2 }); }
     this.smoke.draw(dt);
   }
@@ -117,7 +117,7 @@ export class View {
     this.barBg = this.inst(bar, 1200, barMat(), false); this.barBg.material.color.set('#0b0d0c'); this.barBg.material.opacity = 0.7; this.barBg.renderOrder = 10;
     this.barFg = this.inst(bar, 1200, barMat(), false, true); this.barFg.renderOrder = 11; this.barFg.material.polygonOffset = true; this.barFg.material.polygonOffsetFactor = -1; this.barFg.material.polygonOffsetUnits = -4;
     const glowMat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.tracerM = this.inst(new THREE.BoxGeometry(1, 1, 1), 300, glowMat('#ffe28a', 0.9), false);
+    this.tracerM = this.inst(new THREE.BoxGeometry(1, 1, 1), 300, glowMat('#ffffff', 0.9), false, true);
     this.boomM = this.inst(new THREE.IcosahedronGeometry(1, 2), 40, glowMat('#ffffff', 0.7), false, true);
     this.gibM = this.inst(new THREE.BoxGeometry(1, 1, 1), 600, new THREE.MeshLambertMaterial(), false, true); this.holeM = [false, true].map((hard) => { const m = this.inst(Art.hole(hard), 160, solidMat, false); m.receiveShadow = true; return m; });
     this.bloodM = this.inst(new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), 240, new THREE.MeshLambertMaterial({ color: '#5a1410', transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), false); this.bloodM.receiveShadow = true;
@@ -162,7 +162,7 @@ export class View {
     if (own) { A = this.gun.muzzle(); const k = Math.tan((this.fov * Math.PI) / 360) / Math.tan((this.gun.cam.fov * Math.PI) / 360); A.x *= k; A.y *= k; this.cam.localToWorld(A); } // the gun is drawn with its own lens: same spot on the screen
     else if (turret) { this.aim.set(id, { a, kick: 1 }); A = new THREE.Vector3(x + c * 28, 32, y + n * 28); }
     else { if (p) p.kick = 1; A = new THREE.Vector3(x + c * 34 - n * 8, 27 + (p ? p.hop : 0), y + n * 34 + c * 8); }
-    const B = new THREE.Vector3(x2, h2, y2); if (A.distanceTo(B) > 20) this.tracers.push({ A, B, life: 0.06 }); if (this.tracers.length > 300) this.tracers.shift();
+    const B = new THREE.Vector3(x2, h2, y2); if (A.distanceTo(B) > 20) this.tracers.push({ A, B, life: 0.06, c: (own ? this.gun.guns[this.gun.gun].punched : !turret && p && p.punched) ? '#b45cff' : '#ffe28a' }); if (this.tracers.length > 300) this.tracers.shift();
     if (!own) { this.flash.position.set(A.x, A.y + 8, A.z); this.flash.intensity = 60; }
   }
   help(id) { const p = this.players.get(id); if (p) p.help = 3; }
@@ -326,6 +326,7 @@ export class View {
 
   drawWounds(st, body, head) { for (const [x, y, z, r, onHead] of st.wounds) { if (this.wounds >= 1600) return; if (!onHead || head) this.woundM.setMatrixAt(this.wounds++, compose(x, y, z, 0, 0, 0, r).premultiply(onHead ? head : body)); } }
 
+  punched() { this.spray(CORE.x - 66, CORE.y, 24, '#c08aff', 200, 34); this.booms.push({ x: CORE.x - 70, y: CORE.y, r: 40, life: 0.35, c: '#a04dff' }); }
   makePlayer(p) {
     const g = new THREE.Group(), part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
     const o = { g, long: playerModel(View.color(p.id)), short: playerModel(View.color(p.id), true), body: part(legGeo), gun: part(this.guns[0]), legs: [part(legGeo), part(legGeo)], x: p.x, y: p.y, walk: 0, hop: 0, kick: 0, fall: 0 };
@@ -344,10 +345,10 @@ export class View {
       const o = this.players.get(p.id) || this.makePlayer(p); seen.add(p.id);
       if (p.me) { if (this.myLook !== p.id) { this.myLook = p.id; this.gun.dress(View.color(p.id)); } o.g.visible = false; continue; }
       const moved = Math.hypot(p.x - o.x, p.y - o.y), dir = Math.atan2(p.y - o.y, p.x - o.x); o.x = p.x; o.y = p.y; if (moved > 0.3 && moved < 60) { o.walk += moved * 0.085; o.go = 1; } else o.go = Math.max(0, (o.go || 0) - dt * 8);
-      const air = p.z > 1 && p.z !== PLAYER.step && !p.dead; o.hop = p.dead ? 0 : p.z; if (air) o.go = 0; o.tuck = (o.tuck || 0) + ((air ? 1 : 0) - (o.tuck || 0)) * Math.min(1, dt * 14);
+      const air = p.air && !p.dead; o.hop = p.dead ? 0 : p.z; if (air) o.go = 0; o.tuck = (o.tuck || 0) + ((air ? 1 : 0) - (o.tuck || 0)) * Math.min(1, dt * 14);
       o.fall += ((p.dead ? 1 : 0) - o.fall) * Math.min(1, dt * 9); o.kick = Math.max(0, o.kick - dt * 12);
       o.g.position.set(p.x, o.hop + o.fall * 7 + Math.abs(Math.sin(o.walk)) * 1.5 * o.go, p.y); o.g.rotation.set(0, -p.a, o.fall * 1.5, 'YXZ'); o.low = (o.low || 0) + ((p.low ? 1 : 0) - (o.low || 0)) * Math.min(1, dt * 12); o.g.scale.y = 1 - o.low * 0.35;
-      o.gun.geometry = this.guns[p.gun]; o.body.geometry = p.gun === 0 ? o.short : o.long; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
+      o.gun.geometry = this.guns[p.gun]; o.gun.material = p.punched ? punchMat : gunMat; o.punched = p.punched; o.body.geometry = p.gun === 0 ? o.short : o.long; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
       o.gun.position.set(12 - (12 * Math.cos(rz) - 24 * Math.sin(rz)) - o.kick * 4, 24 - (12 * Math.sin(rz) + 24 * Math.cos(rz)), 0);
       const sw = Math.sin(o.walk) * 0.7 * o.go, back = Math.cos(dir - p.a) < -0.2 ? -1 : 1; o.legs[0].rotation.z = sw * back + o.tuck * 0.7; o.legs[1].rotation.z = -sw * back - o.tuck * 0.5;
       o.help = Math.max(0, (o.help || 0) - dt); o.helpTag.visible = o.help > 0; const hk = Math.max(0.35, Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.z) / 330) * (1 + Math.max(0, o.help - 2.7) * 2 + Math.sin(o.help * 14) * 0.05); if (o.help > 0) { o.helpTag.scale.set(80 * hk, (30 * hk) / o.g.scale.y, 1); if (p.dead) o.helpTag.position.set(30, 0, 0); else o.helpTag.position.set(0, (62 + 34 * hk) / o.g.scale.y, 0); } // grows with distance: readable from anywhere
@@ -373,8 +374,8 @@ export class View {
   }
   drawFx(dt) {
     this.tracers = this.tracers.filter((e) => (e.life -= dt) > 0); let i = 0;
-    for (const e of this.tracers) { const f = e.life / 0.06, L = e.A.distanceTo(e.B); this.tracerM.setMatrixAt(i++, new THREE.Matrix4().compose(v.addVectors(e.A, e.B).multiplyScalar(0.5), q.setFromUnitVectors(XAXIS, sc.subVectors(e.B, e.A).normalize()), sc.set(L, 0.9 * f, 0.9 * f))); }
-    this.tracerM.count = i; this.tracerM.instanceMatrix.needsUpdate = true;
+    for (const e of this.tracers) { const f = e.life / 0.06, L = e.A.distanceTo(e.B); this.tracerM.setColorAt(i, col.set(e.c)); this.tracerM.setMatrixAt(i++, new THREE.Matrix4().compose(v.addVectors(e.A, e.B).multiplyScalar(0.5), q.setFromUnitVectors(XAXIS, sc.subVectors(e.B, e.A).normalize()), sc.set(L, 0.9 * f, 0.9 * f))); }
+    this.tracerM.count = i; this.tracerM.instanceMatrix.needsUpdate = this.tracerM.instanceColor.needsUpdate = true;
     this.booms = this.booms.filter((e) => (e.life -= dt) > 0).slice(-40); i = 0;
     for (const e of this.booms) { const f = e.life / 0.35, r = e.r * (1 - f * f) * Math.min(1, f * 3), m = compose(e.x, 12, e.y, 0, 0, 0, r, r * 0.7, r); this.boomM.setColorAt(i, col.set(e.c)); this.boomM.setMatrixAt(i++, m); } this.boomM.instanceColor.needsUpdate = true;
     this.boomM.count = i; this.boomM.instanceMatrix.needsUpdate = true;

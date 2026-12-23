@@ -5,7 +5,7 @@ import { Wheel, GUN_ICONS, NADE_ICON, BUILD_ICONS, PART_ICONS, drawCompass } fro
 import { Touch, TOUCH_ICONS } from './touch.js';
 import { STORY, lineAt } from './story.js';
 const S = window.S;
-const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, NADE, THROW } = S;
+const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, TUNE, PUNCH, gunOf, BUILDS, buildHp, upCost, NADE, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv, matchMedia('(pointer: coarse)').matches); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
@@ -22,8 +22,7 @@ let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0,
 let typing = false; // the chat field is open
 const locked = () => !shopping && (document.pointerLockElement === cv || soft || !!window.ZH.free);
 const note = (m) => { feed.push({ m, at: performance.now() }); if (feed.length > 6) feed.shift(); };
-const solid = (x, y) => { if (level.solid(x, y) || (cur && level.shopTile(cur.sh, x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
-const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : level.isWet(x, y) ? PLAYER.wade : 0; }, wet: (x, y) => level.isWet(x, y) };
+const world = S.makeWorld(() => level, (x, y) => level.solid(x, y) || (!!cur && level.shopTile(cur.sh, x, y)), (x, y) => builds.get(y * W + x));
 const snd = new Sound(), helps = new Map(); // helps = who shouted when, for the radar
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
@@ -38,9 +37,10 @@ let laugh = false, partsKey = '', leaving = false, listed = [], target = null, i
 let spot = null, retryUntil = 0, heardAt = 0; try { spot = JSON.parse(sessionStorage.getItem('zh-spot')); } catch (e) {}
 const keep = (v) => { spot = v; try { if (v) sessionStorage.setItem('zh-spot', JSON.stringify(v)); else sessionStorage.removeItem('zh-spot'); } catch (e) {} };
 function rejoin() { if (!ws && spot && performance.now() < retryUntil && !document.hidden) connect({ t: 'join', id: spot.id, key: spot.key }); }
+function needName() { $('err').textContent = 'Enter your name first.'; $('name').focus(); }
 function connect(hello) { // hello = join or create message
   if (!view) return; if (!hello.key) { retryUntil = 0; if (ws && !me) { ws.onclose = null; ws.close(); ws = null; } } if (ws) return;
-  const name = $('name').value.trim() || 'Survivor'; store.set('zh-name', name); $('err').textContent = hello.key ? 'Reconnecting...' : 'Connecting...'; leaving = false;
+  const name = $('name').value.trim(); if (!name && !hello.key) { needName(); return; } store.set('zh-name', name); $('err').textContent = hello.key ? 'Reconnecting...' : 'Connecting...'; leaving = false;
   const url = new URL('ws', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = ''; url.hash = '';
   const sock = (ws = new WebSocket(url)); heardAt = performance.now();
   ws.onopen = () => send({ ...hello, name }); laugh = !hello.key;
@@ -81,17 +81,18 @@ async function refresh() {
     const b = document.createElement('button'), make = (tag, to, t, c) => { const e = document.createElement(tag); if (t) e.textContent = t; if (c) e.className = c; to.append(e); return e; }; b.type = 'button'; b.className = 'lrow'; b.dataset.id = s.id; b.disabled = s.players >= s.max;
     const what = make('span', b); make('b', what, s.name); make('small', what, `${s.mode}, wave ${s.wave}${s.locked ? ', private' : ''}`); if (s.locked) b.insertAdjacentHTML('beforeend', '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z"/></svg>');
     const many = make('span', b, `${s.players}/${s.max}${b.disabled ? ' full' : ' players'}`, 'val'), pips = make('span', many, '', 'pips'); for (let i = 0; i < s.max; i++) make('i', pips, '', i < s.players ? 'on' : '');
-    b.onclick = () => (s.locked ? ask(s) : connect({ t: 'join', id: s.id })); box.append(b); if (focus === s.id) b.focus();
+    b.onclick = () => (s.locked || !$('name').value.trim() ? ask(s) : connect({ t: 'join', id: s.id })); box.append(b); if (focus === s.id) b.focus();
   }
 }
-function ask(s) { target = s; $('entername').textContent = s.name; $('askname').hidden = !!$('name').value.trim(); $('myname').value = ''; $('askpin').hidden = !s.locked; $('pin').required = s.locked; $('pin').value = ''; $('enter').showModal(); }
+function ask(s) { target = s; $('entername').textContent = s.name; $('askname').hidden = !!$('name').value.trim(); $('myname').value = ''; $('myname').required = !$('askname').hidden; $('askpin').hidden = !s.locked; $('pin').required = s.locked; $('pin').value = ''; $('enter').showModal(); }
 $('enter').querySelector('form').onsubmit = () => { if (!$('askname').hidden) $('name').value = $('myname').value; connect({ t: 'join', id: target.id, pin: $('pin').value }); };
 const isPrivate = () => $('create').querySelector('[name=vis]:checked').value === 'private';
 for (const r of $('create').querySelectorAll('[name=vis]')) r.onchange = () => { $('newpin').hidden = !isPrivate(); $('setpin').required = isPrivate(); if (isPrivate()) $('setpin').focus(); };
 for (const [k, d] of Object.entries(S.MODES)) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'radio'; i.name = 'mode'; i.value = k; i.onchange = () => { $('modeinfo').textContent = d.info; }; l.append(i, d.name); $('modes').append(l); }
 const pickedMode = () => $('create').querySelector('[name=mode]:checked').value;
 const setPicked = (k) => { const i = $('create').querySelector(`[name=mode][value=${k}]`); i.checked = true; i.onchange(); }; setPicked(Object.hasOwn(S.MODES, store.get('zh-mode') || '') ? store.get('zh-mode') : 'normal');
-$('new').onclick = () => { $('title').value = `${$('name').value.trim() || 'Survivor'}'s server`; $('create').showModal(); $('title').select(); };
+$('name').oninput = () => { if ($('err').textContent === 'Enter your name first.') $('err').textContent = ''; };
+$('new').onclick = () => { if (!$('name').value.trim()) { needName(); return; } $('title').value = `${$('name').value.trim()}'s server`; $('create').showModal(); $('title').select(); };
 $('create').querySelector('form').onsubmit = () => { store.set('zh-mode', pickedMode()); connect({ t: 'create', title: $('title').value, mode: pickedMode(), pin: isPrivate() ? $('setpin').value : '' }); };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
 for (const i of document.querySelectorAll('.pinbox')) i.oninput = () => { i.value = i.value.replace(/\D/g, ''); };
@@ -157,6 +158,7 @@ function onEvent(e) {
   else if (k === 'rise') { view.rise(...e.slice(1)); snd.play('dig', { x: e[1], y: e[2], h: 2 }); }
   else if (k === 'fell') { view.fell(...e.slice(1)); const at = { x: e[1], y: e[2], h: 4, r: e[3] === 2 ? 0.75 : 1 }; snd.play('zhurt', at); snd.play('fall', { ...at, delay: 0.3 }); }
   else if (k === 'up') { const at = { x: e[1], y: e[2], h: 15 }; snd.play('hammer', at); snd.play('metal', { ...at, delay: 0.12, v: 0.7 }); }
+  else if (k === 'punch') { const at = { x: CORE.x - CORE.w / 2, y: CORE.y, h: 30 }; if (e[2]) { snd.play('rifle_rack', at); snd.play('cannon', { ...at, v: 0.35, r: 1.6 }); view.punched(); } else { snd.play('rifle_out', at); for (let i = 0; i < 6; i++) snd.play(i % 2 ? 'hammer' : 'metal', { ...at, delay: 0.4 + i * 0.5, r: 0.8 + i * 0.07, key: 'pp' + i }); } }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
   else if (k === 'pop') { view.pop(e[1], e[2]); snd.play('blast', { x: e[1], y: e[2], h: 20, v: 0.5, r: 1.35 }); snd.play('chomp', { x: e[1], y: e[2], r: 0.6 }); }
   else if (k === 'fit') { snd.play('metal', { x: CORE.x, y: CORE.y, v: 1.5 }); snd.play('hammer', { delay: 0.25 }); }
@@ -336,7 +338,7 @@ $('invite').onclick = async () => { // phones have a share sheet, computers get 
 $('full').hidden = !document.documentElement.requestFullscreen;
 $('tip').hidden = !(/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone);
 
-function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't have the ${GUNS[i].name}. It hangs on a wall somewhere`); hud(); } else if (GUNS[i]) { mode = null; gunsAt = performance.now(); send({ t: 'gun', i }); hud(); } }
+function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't have the ${GUNS[i].name}. It hangs on a wall somewhere`); hud(); } else if (GUNS[i]) { if (priv.pack) return; mode = null; gunsAt = performance.now(); send({ t: 'gun', i }); hud(); } }
 let gunsAt = -1e9; // when I last switched: the list of my guns shows for a moment
 // ground point under the crosshair, kept within building range
 function groundAim() {
@@ -349,7 +351,7 @@ function aimTile() {
   const d = Math.hypot(m.x - me.x, m.y - me.y); for (let q = d; q > 0; q -= 8) { const i = Math.floor((me.x + Math.cos(look.a) * q) / T), j = Math.floor((me.y + Math.sin(look.a) * q) / T); if (builds.has(j * W + i)) return [i, j]; }
   return [x, y];
 }
-const damaged = (b) => b.hp < buildHp(b.k, b.n), myGun = (i) => gunOf(i, priv.ups[i]); // the numbers of my gun, upgrades included
+const damaged = (b) => b.hp < buildHp(b.k, b.n), myGun = (i) => gunOf(i, priv.ups[i], priv.punched[i]); // the numbers of my gun, upgrades included
 
 const viewTime = () => performance.now() - offset - DELAY; // server time of what's on screen
 function step() { // one fixed 30 Hz input step: predict locally, tell the server
@@ -365,7 +367,7 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   }
   // kick and bang right away instead of waiting for the server
   gunCd = Math.max(gunCd - DT, fire ? -DT : 0);
-  if (fire && alive && gunCd <= 0 && ammoShown > 0 && !priv.rl && cur.ph !== 'over') {
+  if (fire && alive && gunCd <= 0 && ammoShown > 0 && !priv.rl && !priv.pack && cur.ph !== 'over') {
     const g = myGun(mine[6]); gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); snd.play(GUN_SOUND[mine[6]]); if (mine[6] === 2) snd.play('hull', { delay: 0.75 }); else snd.play('casing', { delay: 0.45 + Math.random() * 0.15 }); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
   }
   if (fire && alive && mouse.clicked && !priv.ammo && !priv.rl) snd.play('dry'); // empty, and no bullets left to load
@@ -405,6 +407,7 @@ $('shopdone').onclick = closeShop; $('shop').onclick = (e) => { if (e.target ===
 const near = () => { // what E does right here
   if (!me || !cur || !priv || cur.ph === 'over' || cur.ph === 'drive' || cur.pm.get(myId)[7]) return null; const p = cur.pm.get(myId), i = level.gunAt(me);
   if (i >= 0) { const k = level.guns[i].gun, g = myGun(k), own = priv.guns[k], cost = own ? g.refill : g.cost, full = own && priv.spare[k] >= g.spare; return { t: 'wall', ok: !full && p[8] >= cost, say: full ? `${g.name} ammo is full` : `${g.name}${own ? ' ammo' : ''}, $${cost}${p[8] < cost ? ` ($${cost - p[8]} short)` : ''}` }; }
+  if (S.atTrunk(me) && !priv.pack && !priv.punched[p[6]]) { const short = PUNCH.cost - p[8]; return { t: 'punch', ok: short <= 0, say: `Pack a Punch: ${GUNS[p[6]].name}, $${PUNCH.cost}${short > 0 ? ` ($${short} short)` : ''}` }; }
   if (cur.ph === 'prep' && S.carDist(me) <= CORE.reach && cur.pt.every((q) => q[2])) { const n = cur.p.filter((q) => q[14]).length; return { t: 'board', ok: true, say: p[14] ? `Get out again. ${n}/${cur.p.length} are in` + (cur.go ? `, leaving in ${cur.go}s` : '') : cur.p.length > 1 ? `Get in and leave (${n}/${cur.p.length} are in)` : 'Get in and leave' }; }
   return null;
 };
@@ -448,7 +451,7 @@ function shopHud(cash) {
     text(x.b1, 'Pay $50'); x.b1.hidden = done || left <= 50; x.b1.disabled = cash < 50; text(x.b2, done ? 'On the car' : `Pay $${left}`); x.b2.disabled = done || cash < left; isOn(x.b2, 'short', !done && cash < left);
   });
   tunes.forEach((x, i) => {
-    const n = priv.ups[i], cost = TUNE.cost[i][n], a = gunOf(i, n), z = cost && gunOf(i, n + 1); x.card.hidden = !priv.guns[i]; if (x.card.hidden) return; isOn(x.card, 'owned', !cost); text(x.have, cost ? '' : 'Best'); x.steps.forEach((s, k) => isOn(s, 'on', k < n));
+    const n = priv.ups[i], cost = TUNE.cost[i][n], a = gunOf(i, n, priv.punched[i]), z = cost && gunOf(i, n + 1, priv.punched[i]); x.card.hidden = !priv.guns[i]; if (x.card.hidden) return; isOn(x.card, 'owned', !cost); text(x.have, cost ? '' : 'Best'); x.steps.forEach((s, k) => isOn(s, 'on', k < n));
     text(x.info, z ? `Damage ${Math.round(a.dmg)} to ${Math.round(z.dmg)}, magazine ${a.mag} to ${z.mag}, reloads faster` : `Damage ${Math.round(a.dmg)}, magazine ${a.mag}`); text(x.b, !cost ? 'Fully upgraded' : cash < cost ? `$${cost - cash} short` : `$${cost}`); x.b.disabled = !cost || cash < cost; isOn(x.b, 'short', !!cost && cash < cost);
   });
   for (const g of goods) {
@@ -479,12 +482,12 @@ function hud() {
   if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1] + (q[0] === cur.host ? ' (host)' : ''), q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
   // weapon and equipment
   if (gunShown !== p[6]) { if (gunShown >= 0) gunsAt = now; gunShown = p[6]; $('gunicon').innerHTML = GUN_ICONS[p[6]]; }
-  text($('gunname'), g.name + (priv.ups[p[6]] ? ' ' + '★'.repeat(priv.ups[p[6]]) : '')); text($('ammo'), priv.ammo); text($('mag'), g.spare ? priv.spare[p[6]] : '∞'); isOn($('mag'), 'low', g.spare && !priv.spare[p[6]]); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
+  text($('gunname'), g.name + (priv.ups[p[6]] ? ' ' + '★'.repeat(priv.ups[p[6]]) : '')); text($('ammo'), priv.ammo); text($('mag'), g.spare ? priv.spare[p[6]] : '∞'); isOn($('mag'), 'low', g.spare && !priv.spare[p[6]]); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0); isOn($('weapon'), 'punched', priv.punched[p[6]]);
   isOn($('guns'), 'show', now - gunsAt < 2200); gunSlots.forEach((d, i) => { d.hidden = !priv.guns[i]; isOn(d, 'on', i === p[6]); });
   const qb = quickBuild(); setGear(0, BUILD_ICONS[qb], priv.stock[qb]); isOn(gear[0], 'on', !!mode); setGear(1, NADE_ICON, priv.nades);
   // hints
   const low = !dead && !mode && !priv.rl && priv.ammo <= g.mag * 0.25, more = !g.spare || priv.spare[p[6]] > 0, e = near(); let hint = null;
-  if (atShop()) hint = ['B', 'Open shop']; else if (e) hint = ['E', e.say]; else if (low && more) hint = ['R', 'Reload']; else if (low && !priv.ammo) hint = ['1', `No ammo. Buy more where the ${g.name} hangs`];
+  if (priv.pack) hint = ['…', 'Punching your gun']; else if (atShop()) hint = ['B', 'Open shop']; else if (e) hint = ['E', e.say]; else if (low && more) hint = ['R', 'Reload']; else if (low && !priv.ammo) hint = ['1', `No ammo. Buy more where the ${g.name} hangs`];
   $('prompt').hidden = shopping || wheel.isOpen || !hint; if (hint) { text($('pkey'), hint[0]); text($('ptext'), hint[1]); isOn($('prompt'), 'no', e && hint[0] === 'E' && !e.ok); }
   // what we're here for
   const allFit = cur.pt.every((q) => q[2]); text($('goal').firstElementChild, allFit ? (prep ? 'Get in the car' : 'Clear the wave, then get in the car') : 'Fix the car');
@@ -545,21 +548,21 @@ function frame(now) {
     for (const b of B.n) { const a = A.nm.get(b[0]) || b; scene.nades.push({ id: b[0], x: a[1] + (b[1] - a[1]) * q, y: a[2] + (b[2] - a[2]) * q, z: a[3] + (b[3] - a[3]) * q }); }
     for (const b of B.p) {
       if (b[0] === myId) continue; const a = A.pm.get(b[0]) || b, k = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 1 : q;
-      scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, z: a[13] + (b[13] - a[13]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7], low: b[11], reloading: b[12] });
+      scene.players.push({ id: b[0], name: b[1], x: a[2] + (b[2] - a[2]) * k, y: a[3] + (b[3] - a[3]) * k, z: a[13] + (b[13] - a[13]) * k, a: mixAngle(a[4], b[4], q), hp: b[5], gun: b[6], dead: b[7], low: b[11], reloading: b[12], air: a[13] !== b[13], punched: !!b[16] });
     }
     const mine = cur.pm.get(myId);
     if (mine) {
       const z = prev.z + (me.z - prev.z) * f, air = me.vz !== 0; land = Math.max(0, land - dt * 5);
       stand += ((mine[7] ? 9 : stance & 32 ? PLAYER.crouchEye : PLAYER.eye) - stand) * Math.min(1, dt * 14); feet += (z - feet) * Math.min(1, dt * (air ? 45 : 16)); // steps are smoothed, jumps follow closely
       eye = stand + feet; scene.air = air; scene.vz = me.vz; scene.land = land; scene.eye = eye; scene.players.push({ id: myId, me: true, x: scene.x, y: scene.y });
-      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = myGun(mine[6]).reload; scene.missing = Math.min(myGun(mine[6]).mag - priv.ammo, GUNS[mine[6]].spare ? priv.spare[mine[6]] : 99); scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode;
+      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = myGun(mine[6]).reload; scene.missing = Math.min(myGun(mine[6]).mag - priv.ammo, GUNS[mine[6]].spare ? priv.spare[mine[6]] : 99); scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode || priv.pack > 0; scene.punched = priv.punched[mine[6]];
       if (mode && !mine[7]) {
         const [tx, ty] = aimTile(), x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = BUILDS[mode], has = builds.has(ty * W + tx);
         scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= (mode === 'fix' ? FIX.range : PLAYER.buildRange) && (d ? level.canBuild(tx, ty) && !has && priv.stock[mode] > 0 : has && (mode === 'up' ? upCost(builds.get(ty * W + tx).k, builds.get(ty * W + tx).n) <= mine[8] : damaged(builds.get(ty * W + tx)) === (mode === 'fix'))) };
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }
-    scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
+    scene.packing = cur.p.some((q) => q[17]); scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
     snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene); if (touch.on) touchHud(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('board').hidden = !keys.Tab; $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
