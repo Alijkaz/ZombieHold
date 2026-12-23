@@ -32,7 +32,7 @@ for (const k in BUILD_ICONS) BUILD_ICONS[k] = svg(40, 40, BUILD_ICONS[k]);
 
 // A wheel: open(title, items, current) with items = [{ name, note, info, icon, none }], move(dx, dy) with the mouse, close() returns the index or -1
 export class Wheel {
-  constructor(el) { this.el = el; this.items = null; }
+  constructor(el) { this.hint = 'Move the mouse to choose'; this.el = el; this.items = null; }
   get isOpen() { return !!this.items; }
   open(title, items, current) {
     this.items = items; this.title = title; this.x = this.y = 0; this.pick = -1; this.at = performance.now(); const n = items.length, half = Math.PI / n, gap = 0.025, p = (r, a) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
@@ -41,7 +41,7 @@ export class Wheel {
     items.forEach((it, i) => { const a = -Math.PI / 2 + i * 2 * half, d = document.createElement('div'); d.className = 'opt' + (it.none ? ' none' : '') + (i === current ? ' cur' : ''); d.style.left = 50 + Math.cos(a) * 34.25 + '%'; d.style.top = 50 + Math.sin(a) * 34.25 + '%'; d.innerHTML = it.icon; const s = document.createElement('b'); s.textContent = it.note; d.append(s); this.el.append(d); });
     this.segs = [...this.el.querySelectorAll('.seg')]; this.tip = this.el.querySelector('.tip'); this.segs.forEach((s, i) => s.classList.toggle('none', !!items[i].none)); this.show(current); this.el.hidden = false;
   }
-  show(i) { const it = this.items[i], [b, s] = this.el.querySelector('.mid').children; b.textContent = it ? it.name : this.title; s.textContent = it ? it.info : 'Move the mouse to choose'; }
+  show(i) { const it = this.items[i], [b, s] = this.el.querySelector('.mid').children; b.textContent = it ? it.name : this.title; s.textContent = it ? it.info : this.hint; }
   move(dx, dy) {
     this.x += dx; this.y += dy; const d = Math.hypot(this.x, this.y); if (d > 90) { this.x *= 90 / d; this.y *= 90 / d; } if (d < 22) return;
     const a = Math.atan2(this.y, this.x), n = this.items.length, i = ((Math.round(((a + Math.PI / 2) / (2 * Math.PI)) * n) % n) + n) % n; this.tip.style.display = 'block'; this.tip.setAttribute('transform', `rotate(${(a * 180) / Math.PI + 90})`);

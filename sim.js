@@ -17,31 +17,31 @@ function rayWall(L, x, y, dx, dy, max, core) {
 const canSee = (L, a, b) => { const d = dist(a, b) || 1; return rayWall(L, a.x, a.y, (b.x - a.x) / d, (b.y - a.y) / d, d) >= d; };
 
 class Room {
-  constructor(name) { this.name = name; this.players = new Map(); this.nextId = 1; this.tick = 0; this.time = 0; this.reset(); }
+  constructor(name) { this.name = name; this.players = new Map(); this.away = new Map(); this.nextId = 1; this.tick = 0; this.time = 0; this.reset(); }
 
   // ---- the story: a level is won by fitting every car part and driving off ----
   reset() { // a new game, from the start
-    this.wave = 1; this.saved = null; this.events = []; for (const p of this.players.values()) p.fresh = true;
+    this.wave = 1; this.saved = null; this.events = []; for (const p of this.everyone) p.fresh = true;
     this.enter(0); this.timer = PREP;
   }
   enter(lv) { // everyone starts a level at the car, with nothing built and no parts fitted
     this.lv = lv; this.level = LEVELS[lv]; this.phase = 'prep'; this.timer = PREP + 15; this.shop = Math.floor(Math.random() * this.level.shops.length); this.core = CORE.hp; this.leaving = 0;
     this.parts = this.level.parts.map(() => ({ paid: 0, done: false })); this.zombies = []; this.nades = []; this.queue = []; this.spawnCd = 0;
     this.builds = new Map(); this.buildsDirty = true; this.flow = new Int32Array(W * H); this.huntFlow = new Int32Array(W * H); this.reflow();
-    for (const p of this.players.values()) { if (p.fresh) this.freshPlayer(p); else this.spawnPlayer(p); p.ready = p.aboard = false; p.reload = 0; }
+    for (const p of this.everyone) { if (p.fresh) this.freshPlayer(p); else this.spawnPlayer(p); p.ready = p.aboard = false; p.reload = 0; }
   }
   drive() { // the film starts. What you built and still stands goes in the boot
-    for (const b of this.builds.values()) { const p = this.players.get(b.owner); if (p) p.stock[b.k] = Math.min(SHOP.stack, p.stock[b.k] + 1); }
+    for (const b of this.builds.values()) { const p = this.everyone.find((q) => q.id === b.owner); if (p) p.stock[b.k] = Math.min(SHOP.stack, p.stock[b.k] + 1); }
     this.builds.clear(); this.reflow(); this.phase = 'drive'; this.timer = this.level.drive; this.nades = []; for (const p of this.players.values()) { p.ready = false; p.reload = 0; }
   }
   arrive() {
     if (this.lv === LEVELS.length - 1) { this.reset(); return; } // that was the last one: a new game
     this.enter(this.lv + 1); this.save();
   }
-  save() { this.saved = { lv: this.lv, wave: this.wave, gear: new Map([...this.players.values()].map((p) => [p.id, structuredClone({ cash: p.cash, guns: p.guns, ammo: p.ammo, spare: p.spare, nades: p.nades, stock: p.stock })])) }; }
+  save() { this.saved = { lv: this.lv, wave: this.wave, gear: new Map(this.everyone.map((p) => [p.id, structuredClone({ cash: p.cash, guns: p.guns, ammo: p.ammo, spare: p.spare, nades: p.nades, stock: p.stock })])) }; }
   retry() { // the car was wrecked: start this level again with what you had when you got here
     const s = this.saved; if (!s) { this.reset(); return; }
-    this.wave = s.wave; this.enter(s.lv); for (const p of this.players.values()) { const g = s.gear.get(p.id); if (g) Object.assign(p, structuredClone(g)); else this.freshPlayer(p); if (!p.guns[p.gun]) p.gun = 0; }
+    this.wave = s.wave; this.enter(s.lv); for (const p of this.everyone) { const g = s.gear.get(p.id); if (g) Object.assign(p, structuredClone(g)); else this.freshPlayer(p); if (!p.guns[p.gun]) p.gun = 0; }
   }
   get still() { return this.phase === 'over' || this.phase === 'drive'; } // nothing to shoot, build or buy
   get carReady() { return this.parts.every((q) => q.done); }
@@ -50,12 +50,14 @@ class Room {
     const q = this.parts[i], sum = Math.min(p.cash, S.partCost(this.level.parts[i], this.players.size) - q.paid, all ? 1e9 : 50); if (sum > 0) { p.cash -= sum; q.paid += sum; } this.checkParts();
   }
   checkParts() {
+    if (!this.players.size) return; // everyone's connection dropped: prices don't change
     this.parts.forEach((q, i) => {
       const d = this.level.parts[i]; if (q.done || q.paid < S.partCost(d, this.players.size)) return; q.done = true;
       this.events.push(['fit']); this.say(this.carReady ? `${d.name} fitted. The car runs! Get in between waves` : `${d.name} fitted, ${this.parts.filter((o) => !o.done).length} to go`);
     });
   }
-  get host() { return this.players.values().next().value; } // whoever has been here longest: first the creator, then the next in line
+  get host() { let h; for (const p of this.players.values()) if (!h || p.id < h.id) h = p; return h; } // whoever has been here longest: first the creator, then the next in line
+  get everyone() { return [...this.players.values(), ...this.away.values()]; } // also those whose connection dropped
   skip(p) { // the host starts the wave without waiting for the others
     if (this.phase !== 'prep' || p !== this.host || this.leaving > 0) return; // when the car is about to leave there is no wave to start
     this.say(`${p.name} started the wave`); this.startWave();
@@ -83,7 +85,15 @@ class Room {
     this.freshPlayer(p); this.players.set(p.id, p); this.buildsDirty = true;
     this.say(`${name} joined`); return p;
   }
-  leave(p) { this.players.delete(p.id); this.say(`${p.name} left`); this.checkParts(); } // fewer players: parts get cheaper
+  leave(p) { this.players.delete(p.id); this.away.delete(p.id); this.say(`${p.name} left`); this.checkParts(); } // fewer players: parts get cheaper
+  drop(p) { // connection lost: out of the game, but their cash, guns and place are kept for when they return
+    this.players.delete(p.id); this.away.set(p.id, p); p.ready = p.aboard = p.fire = false; p.inputs = []; this.say(`${p.name} lost the connection`); this.checkParts();
+  }
+  back(p, send) { // also used when the new connection arrives before the old one is known to be dead
+    p.send = send; p.inputs = []; p.seq = 0; p.budget = 5; p.fire = false; this.buildsDirty = true; if (!this.away.delete(p.id)) return;
+    if ((p.dead && this.phase === 'prep') || this.solidP(Math.floor(p.x / S.T), Math.floor(p.y / S.T))) this.spawnPlayer(p); // the wave ended, or something was built where they stood
+    this.players.set(p.id, p); this.say(`${p.name} is back`);
+  }
   say(m) { this.events.push(['msg', m]); }
 
   // ---- messages from a client (already parsed, NOT trusted) ----

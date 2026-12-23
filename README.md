@@ -16,11 +16,16 @@ Set `PORT` to use another port. Players pick a server from the list or create on
 
 **The shopkeeper** sets up a stall at another way in after each wave (yellow dot on the radar, and on the compass). Press `B` there to buy car parts, buildings and grenades, or to sell buildings you carry. During a wave the shop is closed. Hold `Q` for the build wheel (place, repair, pick up) and press `G` to throw a grenade. Damage stays between waves; repairs are free and four times faster between waves. When you drive on, buildings that still stand come along.
 
-Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minutes, 5 wrong PINs per minute, 20 connections. An empty server closes after 45 seconds. Behind a reverse proxy the visitor's IP is read from `X-Forwarded-For`; in that case don't expose the game's own port to the internet, or the limits can be dodged.
+**On a phone** (or tablet) touch controls appear by themselves; play with the phone sideways. Left thumb moves (all the way forward runs), dragging on the right looks around, also while your finger is on the fire button. Tap the gun to switch, hold the building button and slide to choose. Android goes fullscreen by itself; on an iPhone use Share, then Add to Home Screen.
+
+**Lost connection?** Your place, cash and guns are kept for a minute and the game reconnects by itself, also after reloading the page.
+
+Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minutes, 5 wrong PINs per minute, 20 connections. An empty server closes after a minute. Behind a reverse proxy the visitor's IP is read from `X-Forwarded-For`; in that case don't expose the game's own port to the internet, or the limits can be dodged.
 
 - `sim.js`: game logic (server-authoritative, 30 Hz)
 - `js/shared.js`: balance numbers, the levels (`LEVELS`: map, car parts, wall guns, zombie mix) and movement, used by server and client
 - `js/client.js`: networking, input, prediction and HUD
+- `js/touch.js`: the thumbstick and touch buttons (layout: the `.touch` rules in `index.html`)
 - `js/voice.js`, `js/mic.js`: proximity voice chat, relayed by the server. Browsers only allow the microphone on `https://` or `localhost`; over plain `http` you can hear but not talk
 - `js/sound.js`: audio engine; the recordings are in `sounds/` (CC0, see `sounds/CREDITS.md`)
 - `js/hud.js`: HUD icons, the build wheel, compass (font: Barlow Condensed, OFL, in `fonts/`)

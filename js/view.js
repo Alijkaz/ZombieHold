@@ -42,14 +42,14 @@ const tilt = (x, y) => { const d = Math.hypot(x, y); return d < 1e-4 ? tiltQ.ide
 export class View {
   static color(id) { return COLORS[id % COLORS.length]; }
 
-  constructor(canvas) {
+  constructor(canvas, phone) { // phone = start with lower quality
     const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
-    this.ratio = Math.min(1.5, devicePixelRatio || 1); this.slow = 0; this.baseFov = this.fov = 62; this.shake = 0; this.night = 0;
+    this.ratio = Math.min(phone ? 1.25 : 1.5, devicePixelRatio || 1); this.slow = 0; this.limit = 0.028; this.pace = 0; this.before = null; this.baseFov = this.fov = 62; this.shake = 0; this.night = 0;
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#1a2226'); this.scene.fog = new THREE.Fog('#1a2226', 1100, 2300);
     this.cam = new THREE.PerspectiveCamera(62, 1, 2, 4200); this.cam.rotation.order = 'YXZ';
     this.sky = new THREE.HemisphereLight('#c4d8e6', '#4a4a35', 1.6); this.sun = new THREE.DirectionalLight('#ffe2b0', 2.6);
-    const sh = this.sun.shadow; sh.mapSize.set(2048, 2048); sh.camera.left = sh.camera.bottom = -720; sh.camera.right = sh.camera.top = 720; sh.camera.near = 100; sh.camera.far = 2600; sh.bias = -0.0006; sh.normalBias = 1.5; this.sun.castShadow = true;
+    const sh = this.sun.shadow; sh.mapSize.setScalar(phone ? 1024 : 2048); sh.camera.left = sh.camera.bottom = -720; sh.camera.right = sh.camera.top = 720; sh.camera.near = 100; sh.camera.far = 2600; sh.bias = -0.0006; sh.normalBias = 1.5; this.sun.castShadow = true;
     this.scene.add(this.sky, this.sun, this.sun.target);
     this.flash = new THREE.PointLight('#ffc861', 0, 260, 1); this.blast = new THREE.PointLight('#ff8a35', 0, 420, 1); this.glow = new THREE.PointLight('#ffb866', 1, 340, 1); this.glow.position.set(CORE.x + 10, 74, CORE.y + 22); // the lantern on the car
     this.scene.add(this.flash, this.blast, this.glow);
@@ -184,7 +184,13 @@ export class View {
     const { dt, now } = s, w = innerWidth, h = innerHeight, t = now / 1000;
     if (this.w !== w || this.h !== h || this.setRatio !== this.ratio) { this.w = w; this.h = h; this.setRatio = this.ratio; this.r.setPixelRatio(this.ratio); this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     // slow machine? lower the resolution first, then drop shadows
-    if (!document.hidden && dt < 0.19) this.slow = Math.max(0, this.slow + (dt > 0.028 ? dt : -dt)); if (this.slow > 2.5) { this.slow = 0; if (this.ratio > 0.8) this.ratio = Math.max(0.75, this.ratio * 0.75); else this.sun.castShadow = false; }
+    if (!document.hidden && dt < 0.19) { this.slow = Math.max(0, this.slow + (dt > this.limit ? dt : -dt)); this.pace += (dt - this.pace) * 0.03; }
+    if (this.slow > 2.5) {
+      this.slow = 0; const b = this.before; this.before = { pace: this.pace, ratio: this.ratio };
+      // steady 30 fps and lowering didn't help: the phone caps it (battery saver). Undo that, and only act again when it gets slower than this
+      if (b && Math.abs(this.pace - 1 / 30) < 0.002 && this.pace > b.pace * 0.94) { this.ratio = b.ratio; this.limit = 0.04; this.before = null; }
+      else if (this.ratio > 0.8) this.ratio = Math.max(0.75, this.ratio * 0.75); else this.sun.castShadow = false;
+    }
 
     if (s.film) { this.film.draw({ ...s.film, dt, now, w, h }); return; }
     const fov = s.aim ? 38 : s.run ? this.baseFov + 6 : this.baseFov; if (Math.abs(this.fov - fov) > 0.05) { this.fov += (fov - this.fov) * Math.min(1, dt * 12); this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }

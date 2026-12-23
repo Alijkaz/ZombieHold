@@ -2,12 +2,13 @@ import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
 import { Voice } from './voice.js';
 import { Wheel, GUN_ICONS, NADE_ICON, BUILD_ICONS, PART_ICONS, drawCompass } from './hud.js';
+import { Touch, TOUCH_ICONS } from './touch.js';
 import { STORY, lineAt } from './story.js';
 const S = window.S;
 const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, BUILDS, NADE, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
-try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
+try { view = new View(cv, matchMedia('(pointer: coarse)').matches); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
 const DELAY = 130; // others are drawn this many ms in the past, so there are always two snapshots to blend
 
 let lv = 0, level = LEVELS[0], filmAt = 0, arrivedAt = -1e9; // the place we're in, when the film and when this place began
@@ -25,32 +26,50 @@ const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); retur
 const snd = new Sound(), helps = new Map(); // helps = who shouted when, for the radar
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
-const voice = new Voice(snd, (b) => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 30000) ws.send(b); }, (m) => feed.push({ m, at: performance.now() }));
+const voice = new Voice(snd, (b) => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 30000) ws.send(b); }, (m) => feed.push({ m: touch.on ? m.replace('hold V', 'hold the talk button').replace('Esc menu', 'settings') : m, at: performance.now() }));
 
 // ---------- network ----------
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 $('name').value = store.get('zh-name') || '';
 const link = (id) => { const u = new URL(location.href); u.search = id ? '?server=' + id : ''; history.replaceState(null, '', u); }; // the address bar is the invite link
 let partsKey = '', leaving = false, listed = [], target = null, invited = new URLSearchParams(location.search).get('server'), listKey = '';
+// A lost connection keeps your place for a minute (HOLD in server.js). The key proves it's you, and survives a reload of this tab
+let spot = null, retryUntil = 0, heardAt = 0; try { spot = JSON.parse(sessionStorage.getItem('zh-spot')); } catch (e) {}
+const keep = (v) => { spot = v; try { if (v) sessionStorage.setItem('zh-spot', JSON.stringify(v)); else sessionStorage.removeItem('zh-spot'); } catch (e) {} };
+function rejoin() { if (!ws && spot && performance.now() < retryUntil && !document.hidden) connect({ t: 'join', id: spot.id, key: spot.key }); }
 function connect(hello) { // hello = join or create message
-  if (ws || !view) return;
-  const name = $('name').value.trim() || 'Survivor'; store.set('zh-name', name); $('err').textContent = 'Connecting...'; leaving = false;
+  if (!view) return; if (!hello.key) { retryUntil = 0; if (ws && !me) { ws.onclose = null; ws.close(); ws = null; } } if (ws) return;
+  const name = $('name').value.trim() || 'Survivor'; store.set('zh-name', name); $('err').textContent = hello.key ? 'Reconnecting...' : 'Connecting...'; leaving = false;
   const url = new URL('ws', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = ''; url.hash = '';
-  ws = new WebSocket(url);
+  const sock = (ws = new WebSocket(url)); heardAt = performance.now();
   ws.onopen = () => send({ ...hello, name });
-  ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
+  ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (ws !== sock) return; heardAt = performance.now(); if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
-    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = soft = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; snd.engine(0, 0); snd.rain(0); $('story').hidden = true; $('fade').style.opacity = 0; document.body.classList.remove('film'); if (view) { view.clear(); goTo(0); }
+    if (ws !== sock) return; const was = !!me; touch.reset(); awake(false);
+    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = soft = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; snd.engine(0, 0); snd.rain(0); $('story').hidden = true; $('fade').style.opacity = 0; document.body.classList.remove('film', 'playing'); if (view) { view.clear(); goTo(0); }
     $('menu').hidden = false; $('hud').hidden = true;
-    $('err').textContent = leaving ? '' : ev.code === 4000 ? ev.reason : 'Connection lost. If your server is still listed, you can rejoin it.'; if (leaving) link('');
-    refresh();
+    if (leaving || ev.code === 4000 || ev.code === 4001) { if (hello.key && !leaving && ev.code === 4000 && spot) invited = spot.id; keep(null); retryUntil = 0; } else if (was && spot) retryUntil = performance.now() + 58000;
+    const again = spot && performance.now() < retryUntil; $('err').textContent = leaving ? '' : ev.reason || (again ? 'Connection lost. Reconnecting...' : 'Connection lost. If your server is still listed, you can rejoin it.'); if (leaving) link('');
+    if (again) setTimeout(rejoin, was ? 300 : 2000); else refresh();
   };
-  snd.start(); lock();
+  if (!hello.key || snd.ac) snd.start(); if (!hello.key) { goFull(); lock(); }
+}
+// Phones freeze a page in the background and its connection dies without a word: notice that, and come back
+const hangUp = () => { const s = ws; if (s) { s.onclose({ code: 1006, reason: '' }); s.onclose = null; s.close(); } };
+setInterval(() => { if (ws && !document.hidden && performance.now() - heardAt > 6000) hangUp(); else rejoin(); }, 2000);
+let hiddenAt = 0; document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = performance.now(); if (touch.on && snd.ac) snd.ac.suspend(); return; }
+  if (snd.ac) snd.ac.resume(); if (ws && me) { awake(true); if (hiddenAt) heardAt = Math.max(heardAt, performance.now() - 4000); } if (spot && !ws) { retryUntil = Math.max(retryUntil, performance.now() + 5000); rejoin(); } // allow a few tries even if the minute went by while frozen
+});
+addEventListener('pointerup', () => { if (snd.ac && snd.ac.state !== 'running') snd.ac.resume(); }); // after a phone call the sound needs a touch to return
+let lamp = null; async function awake(on) { // keep a phone's screen on while playing
+  if (!on || !touch.on) { if (lamp) lamp.release().catch(() => {}); lamp = null; return; }
+  try { if (!lamp || lamp.released) lamp = await navigator.wakeLock.request('screen'); } catch (e) {}
 }
 
 // ---------- server list ----------
 async function refresh() {
-  if (ws || document.hidden) return;
+  if (ws || document.hidden || (spot && performance.now() < retryUntil)) return;
   try { listed = await (await fetch('servers')).json(); } catch (e) { $('servers').innerHTML = '<p>Can\'t reach the game. Trying again...</p>'; listKey = ''; return; }
   if (invited) { const s = listed.find((x) => x.id === invited); invited = null; if (s) ask(s); else { $('err').textContent = 'The server in your link is no longer running.'; link(''); } }
   listed.sort((a, b) => (a.players >= a.max) - (b.players >= b.max) || b.players - a.players || a.name.localeCompare(b.name));
@@ -71,15 +90,15 @@ $('new').onclick = () => { $('title').value = `${$('name').value.trim() || 'Surv
 $('create').querySelector('form').onsubmit = () => connect({ t: 'create', title: $('title').value, pin: isPrivate() ? $('setpin').value : '' });
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
 for (const i of document.querySelectorAll('.pinbox')) i.oninput = () => { i.value = i.value.replace(/\D/g, ''); };
-$('leave').onclick = () => { leaving = true; if (ws) ws.close(); };
-document.addEventListener('visibilitychange', refresh);
+$('leave').onclick = () => { leaving = true; keep(null); send({ t: 'bye' }); if (ws) ws.close(); };
+document.addEventListener('visibilitychange', () => refresh());
 setInterval(refresh, 3000);
 
 function goTo(i) { if (lv !== i) { lv = i; level = LEVELS[i]; drawMap(); listParts(); } view.setLevel(i); partsKey = ''; }
 function onMessage(m) {
   if (m.t === 'hi') {
-    myId = m.id; $('menu').hidden = true; $('hud').hidden = false; page('settings', false); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
-    link(m.server); $('info').textContent = `Server: ${m.title}` + (m.pin ? `, PIN ${m.pin}` : '') + '. Copy the address bar to invite friends.';
+    myId = m.id; keep({ id: m.server, key: m.key }); retryUntil = 0; awake(true); if (touch.on && snd.ac) soft = true; for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('menu').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); page('settings', false); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
+    link(m.server); $('info').textContent = `Server: ${m.title}` + (m.pin ? `, PIN ${m.pin}` : '') + (touch.on ? '.' : '. Copy the address bar to invite friends.'); invite = { title: 'ZombieHold', text: `Join my ZombieHold server "${m.title}"` + (m.pin ? `, PIN ${m.pin}` : '') };
     return;
   }
   if (m.t !== 's') return;
@@ -154,7 +173,7 @@ function openWheel() {
   wheel.open('Build', BUILD_LIST.map((k) => { const d = BUILDS[k]; return d ? { name: d.name, info: priv.stock[k] ? d.info : 'Buy it at the shop between waves', icon: BUILD_ICONS[k], note: 'x' + priv.stock[k], none: !priv.stock[k] } : k === 'fix' ? { name: 'Repair', info: 'Hold click on a damaged building', icon: BUILD_ICONS.fix, note: 'Repair' } : { name: 'Pick up', info: 'Take an undamaged building back', icon: BUILD_ICONS.take, note: 'Pick up' }; }), BUILD_LIST.indexOf(mode));
 }
 function closeWheel(cancel) {
-  if (!wheel.isOpen) return; const quick = performance.now() - wheel.at < 220, i = wheel.close(); if (cancel || !me) return;
+  if (!wheel.isOpen) return; const quick = performance.now() - wheel.at < (touch.on ? 350 : 220), i = wheel.close(); if (cancel || !me) return;
   if (i >= 0) { if (mode !== BUILD_LIST[i]) setMode(BUILD_LIST[i]); }
   else if (quick) { if (mode) { mode = null; hud(); } else setMode(quickBuild()); }
 }
@@ -184,7 +203,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyM') snd.mute();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') closeWheel(); if (e.code === 'KeyV') voice.press(false); });
-addEventListener('blur', () => { closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; });
+addEventListener('blur', () => { closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; touch.reset(); });
 // Ctrl+W closes the tab and pages can't block it, so at least make the browser ask first
 addEventListener('beforeunload', (e) => { if (ws && me) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -193,18 +212,18 @@ sens = +store.get('zh-sens') || 1; $('sens').value = sens; snd.volume = +(store.
 voice.mode = store.get('zh-mic') || 'ptt'; $('mic').value = voice.mode; $('mic').onchange = (e) => { store.set('zh-mic', e.target.value); voice.setMode(e.target.value); };
 voice.volume = +(store.get('zh-voice') ?? 1); $('voice').value = voice.volume; $('voice').oninput = (e) => { voice.setVolume(+e.target.value); store.set('zh-voice', e.target.value); };
 $('sens').oninput = (e) => { sens = +e.target.value; store.set('zh-sens', sens); };
-function lock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+function lock() { if (touch.on) return; try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
 // Back to the game. After Esc, Chrome only hands the mouse back about a second later and only after a click or key press. Until then we
 // play on without the lock (soft) and ask again on every click and key.
-function resume() { soft = true; $('pause').hidden = true; document.activeElement.blur(); lock(); }
+function resume() { soft = true; $('pause').hidden = true; document.activeElement.blur(); snd.start(); goFull(); lock(); }
 function pause() {
-  if (!me || !$('pause').hidden) return; soft = false; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page('settings', false); $('pause').hidden = false;
+  if (!me || !$('pause').hidden) return; soft = false; mode = null; closeWheel(true); touch.reset(); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page('settings', false); $('pause').hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 function page(id, on) { $('settings').hidden = !on; $('pausemain').hidden = on; }
 $('opensettings').onclick = () => page('settings', true); $('closesettings').onclick = () => page('settings', false);
 $('defaults').onclick = () => { for (const [id, v] of [['sens', 1], ['hudsize', 1], ['vol', 0.8], ['voice', 1], ['mic', 'ptt']]) { const e = $(id); e.value = v; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); } };
-$('resume').onclick = resume; cv.onclick = () => { if (me && document.pointerLockElement !== cv && !shopping) lock(); };
+$('resume').onclick = resume; cv.onclick = () => { if (!touch.on && me && document.pointerLockElement !== cv && !shopping) lock(); };
 const hudSize = (v) => $('hud').style.setProperty('--size', v); $('hudsize').value = store.get('zh-hud') || 1; hudSize($('hudsize').value); $('hudsize').oninput = (e) => { hudSize(e.target.value); store.set('zh-hud', e.target.value); };
 $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+W (needs https or localhost)
   try { await document.documentElement.requestFullscreen(); if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(['Escape', 'ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyA', 'KeyQ', 'KeyE', 'KeyF', 'KeyR']); } catch (e) {}
@@ -214,26 +233,71 @@ $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+
 let relock = 0; document.addEventListener('pointerlockerror', () => { if (me && performance.now() - relock > 4000) { relock = performance.now(); setTimeout(lock, 1100); } });
 document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (on) { soft = false; $('pause').hidden = true; } else { mouse.down = mouse.clicked = mouse.aim = false; closeWheel(true); if (!shopping && !soft) pause(); } });
 addEventListener('mousemove', (e) => {
-  if (!(document.pointerLockElement === cv || (soft && !shopping)) || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers send a huge jump now and then
+  if (touch.on || !(document.pointerLockElement === cv || (soft && !shopping)) || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers send a huge jump now and then
   if (wheel.isOpen) { wheel.move(e.movementX, e.movementY); return; }
   const k = 0.0022 * sens * (view.fov / view.baseFov); look.a += e.movementX * k; look.v = Math.max(-1.45, Math.min(1.45, look.v - e.movementY * k));
 });
 addEventListener('mousedown', (e) => {
-  if (!me || !locked()) return; if (soft) lock();
+  if (touch.on || !me || !locked()) return; if (soft) lock();
   if (wheel.isOpen) { closeWheel(e.button !== 0); return; }
   if (e.button === 0) { mouse.down = mouse.clicked = true; lastTile = -1; } else if (e.button === 2) { if (mode) { mode = null; hud(); } else mouse.aim = true; }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; else if (e.button === 2) mouse.aim = false; });
-addEventListener('wheel', (e) => { // next / previous gun I own
-  if (!me || !locked() || !priv) return; const n = GUNS.length, d = e.deltaY > 0 ? 1 : -1; let i = cur.pm.get(myId)[6];
+function nextGun(d) { // next / previous gun I own
+  if (!me || !locked() || !priv) return; const n = GUNS.length; let i = cur.pm.get(myId)[6];
   for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (priv.guns[i]) { pickGun(i); return; } }
-}, { passive: true });
+}
+addEventListener('wheel', (e) => nextGun(e.deltaY > 0 ? 1 : -1), { passive: true });
 addEventListener('contextmenu', (e) => e.preventDefault());
 let tossed = 0;
 function toss() {
   const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || cur.ph === 'drive' || now - tossed < THROW.wait * 1000) return;
   if (!priv.nades) { note('You have no grenades left. The shop sells them between waves'); hud(); return; } tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v }); view.gun.toss(); snd.play('pin'); hud(); snd.play('toss', { delay: 0.12 });
 }
+// ---------- touch ----------
+let steady = store.get('zh-steady') !== '0', drag = 1, invite = {}; // drag = looking slows down while a zombie is under the crosshair
+$('steady').checked = steady; $('steady').onchange = (e) => { steady = e.target.checked; store.set('zh-steady', steady ? 1 : 0); };
+const touch = new Touch($('pad'), $('stick'), {
+  look: (dx, dy) => { if (!me || !locked() || wheel.isOpen) return; const k = 0.006 * sens * drag * (view.fov / view.baseFov); look.a += dx * k; look.v = Math.max(-1.45, Math.min(1.45, look.v - dy * k * 0.8)); },
+  mode: (on) => { mouse.down = mouse.clicked = mouse.aim = false; wheel.hint = on ? 'Slide to choose' : 'Move the mouse to choose'; $('sens').parentElement.firstChild.data = on ? 'Look speed ' : 'Mouse speed '; $('mic').options[0].textContent = on ? 'Hold the button to talk' : 'Hold V to talk'; if (gear) for (const g of gear) g.icon = null; hud(); },
+});
+for (const e of document.querySelectorAll('#touch [data-icon]')) e.innerHTML = TOUCH_ICONS[e.dataset.icon];
+const playing = () => me && locked() && cur.ph !== 'drive';
+touch.hold($('tfire'), () => { if (!playing()) return null; mouse.down = mouse.clicked = true; lastTile = -1; return { up: () => { mouse.down = false; } }; });
+touch.hold($('tjump'), () => { touch.jump = true; touch.crouch = false; return { up: () => { touch.jump = false; } }; });
+touch.tap($('tcrouch'), () => { if (playing()) touch.crouch = !touch.crouch; });
+touch.tap($('taim'), () => { if (!playing()) return; if (mode) { mode = null; hud(); } else mouse.aim = !mouse.aim; });
+touch.tap($('treload'), () => { if (playing()) send({ t: 'reload' }); });
+touch.tap($('tmenu'), () => pause());
+touch.tap($('tboard'), () => { keys.Tab = !keys.Tab; hud(); });
+touch.tap($('thelp'), () => send({ t: 'help' }));
+touch.hold($('ttalk'), () => { voice.press(true); return { move() {}, up: () => voice.press(false) }; });
+touch.tap($('tready'), () => send({ t: 'ready' }));
+touch.tap($('tstart'), () => send({ t: 'skip' }));
+touch.tap($('skip'), () => { if (cur && cur.ph === 'drive') send({ t: 'ready' }); });
+touch.tap($('weapon'), () => nextGun(1));
+touch.tap($('prompt'), () => { if (!playing()) return; const k = $('pkey').textContent; if (k === 'B') openShop(); else if (k === 'E') use(); else if (k === 'R') send({ t: 'reload' }); else pickGun(0); });
+// called every frame: the buttons show what they will do now
+let fireIcon = null; const press = (id, on) => isOn($(id), 'lit', on);
+function touchHud(scene) {
+  const f = mode ? BUILD_ICONS[mode] : TOUCH_ICONS.fire; if (fireIcon !== f) { fireIcon = f; $('tfire').innerHTML = f; $('taim').innerHTML = mode ? TOUCH_ICONS.cancel : TOUCH_ICONS.aim; }
+  press('taim', mouse.aim && !mode); press('tcrouch', touch.crouch); press('tboard', keys.Tab); press('ttalk', voice.live);
+  const p = cur.pm.get(myId), prep = cur.ph === 'prep', n = cur.p.length; $('tready').hidden = !prep; $('tstart').hidden = !(prep && cur.host === myId && n > 1 && !cur.go); if (prep && p) { text($('tready'), n > 1 ? `Ready ${cur.p.filter((q) => q[10]).length}/${n}` : 'Start wave'); press('tready', !!p[10]); }
+  drag = 1; if (!steady || mode || cur.ph !== 'wave') return;
+  for (const z of scene.zombies) {
+    const d = Math.hypot(z.x - me.x, z.y - me.y), t = S.ZOMBIES[z.type], up = eye + Math.tan(look.v) * d; if (d > 900 || d < 1 || up < -8 || up > t.h + 12) continue;
+    if (Math.abs(mixAngle(0, Math.atan2(z.y - me.y, z.x - me.x) - look.a, 1)) > (t.r + 8) / d) continue;
+    let clear = true; for (let q = 20; q < d && clear; q += 20) clear = !level.solid(Math.floor((me.x + Math.cos(look.a) * q) / T), Math.floor((me.y + Math.sin(look.a) * q) / T)); if (clear) { drag = 0.55; return; }
+  }
+}
+async function goFull() { // needs a tap. iPhones can't do this for a web page: there "Add to Home Screen" gives the full screen
+  if (!touch.on || !document.documentElement.requestFullscreen) return;
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {}
+}
+$('invite').onclick = async () => { const o = { ...invite, url: location.href }; if (navigator.share) { try { await navigator.share(o); } catch (e) {} return; } try { await navigator.clipboard.writeText(`${o.text}: ${o.url}`); $('invite').textContent = 'Link copied'; } catch (e) { $('invite').textContent = 'Copy the link from the address bar'; } setTimeout(() => { $('invite').textContent = 'Invite friends'; }, 2500); };
+$('full').hidden = !document.documentElement.requestFullscreen;
+$('tip').hidden = !(/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone);
+
 function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't have the ${GUNS[i].name}. It hangs on a wall somewhere`); hud(); } else if (GUNS[i]) { mode = null; gunsAt = performance.now(); send({ t: 'gun', i }); hud(); } }
 let gunsAt = -1e9; // when I last switched: the list of my guns shows for a moment
 // ground point under the crosshair, kept within building range
@@ -252,9 +316,9 @@ const damaged = (b) => b.hp < BUILDS[b.k].hp;
 const viewTime = () => performance.now() - offset - DELAY; // server time of what's on screen
 function step() { // one fixed 30 Hz input step: predict locally, tell the server
   const on = locked() && cur.ph !== 'drive', mine = cur.pm.get(myId), alive = mine && !mine[7], fire = on && !mode && !wheel.isOpen && (mouse.down || mouse.clicked) ? 1 : 0;
-  let k = !on ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) | (keys.KeyS || keys.ArrowDown ? 2 : 0) | (keys.KeyA || keys.ArrowLeft ? 4 : 0) | (keys.KeyD || keys.ArrowRight ? 8 : 0);
-  if (on && (keys.ControlLeft || keys.ControlRight || keys.KeyC)) k |= 32; else if ((keys.ShiftLeft || keys.ShiftRight) && k & 1 && !(k & 2) && !fire && !mouse.aim) k |= 16;
-  if (on && keys.Space) k |= 64;
+  let k = !on ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) | (keys.KeyS || keys.ArrowDown ? 2 : 0) | (keys.KeyA || keys.ArrowLeft ? 4 : 0) | (keys.KeyD || keys.ArrowRight ? 8 : 0) | touch.keys;
+  if (on && (keys.ControlLeft || keys.ControlRight || keys.KeyC || touch.crouch)) k |= 32; else if ((keys.ShiftLeft || keys.ShiftRight || touch.run) && k & 1 && !(k & 2) && !fire && !mouse.aim) k |= 16;
+  if (on && (keys.Space || touch.jump)) k |= 64;
   const i = { t: 'i', s: ++seq, k, a: look.a, v: look.v, f: fire, rt: Math.round(viewTime()) };
   if (on && alive && mode && (mouse.down || mouse.clicked)) { // hold and sweep to place a row
     const [x, y] = aimTile();
@@ -278,7 +342,9 @@ let stance = 0, land = 0, stand = PLAYER.eye, feet = 0; // land = landing dip, s
 const slot = (to, key, icon) => { const d = document.createElement('div'); d.innerHTML = `${key ? `<kbd>${key}</kbd>` : ''}${icon}<b></b>`; to.append(d); return d; };
 const gunSlots = GUNS.map((g, i) => { const d = slot($('guns'), i + 1, GUN_ICONS[i]); d.lastChild.textContent = g.name; return d; });
 // two slots: Q places this building, G throws a grenade
-const gear = ['Q', 'G'].map((k) => slot($('gear'), k, '<i></i>'));
+var gear = ['Q', 'G'].map((k) => slot($('gear'), k, '<i></i>')); // on a phone these two are buttons
+touch.hold(gear[0], () => { if (!playing()) return null; openWheel(); return { move: (dx, dy) => { if (wheel.isOpen) wheel.move(dx, dy); }, up: (cancelled) => closeWheel(cancelled) }; });
+touch.tap(gear[1], () => { if (playing()) toss(); });
 function setGear(i, icon, n) { const d = gear[i], at = d.children[1]; if (d.icon !== icon) { d.icon = icon; at.innerHTML = icon; } text(d.lastChild, n); isOn(d, 'none', !n); }
 const quickBuild = () => (priv.stock[lastBuild] ? lastBuild : Object.keys(BUILDS).find((k) => priv.stock[k]) || lastBuild);
 const isOn = (el, c, on) => { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
@@ -290,7 +356,7 @@ const atShop = () => !!cur && cur.ph === 'prep' && !!me && Math.hypot(me.x - sho
 function openShop() {
   if (shopping || !locked()) return;
   if (!atShop()) { note(cur.ph === 'prep' ? `The shopkeeper is at the ${shopNow().gate} ${level.way}` : 'The shop opens when the wave is over'); hud(); return; }
-  shopping = true; soft = false; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
+  shopping = true; soft = false; mode = null; closeWheel(true); touch.reset(); mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
 }
 function closeShop() {
   if (!shopping) return; shopping = false; $('shop').hidden = true; if (window.ZH.free) return;
@@ -375,10 +441,11 @@ function hud() {
   // what we're here for
   const allFit = cur.pt.every((q) => q[2]); text($('goal').firstElementChild, allFit ? (prep ? 'Get in the car' : 'Clear the wave, then get in the car') : 'Fix the car');
   [...$('goal').lastElementChild.children].forEach((li, i) => { const [paid, cost, done] = cur.pt[i]; isOn(li, 'done', done); text(li.lastChild, done ? '✓' : paid ? `$${paid} of $${cost}` : `$${cost}`); });
-  text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})${skip}` : '');
+  const tm = touch.on; if (tm) text($('help'), mode === 'fix' ? 'Hold the button on a damaged building close to you' : mode === 'take' ? 'Pick up an undamaged building' : mode ? `${BUILDS[mode].name}: ${priv.stock[mode]} left` : prep && allFit ? 'The car is ready. Get in, or start the next wave' : prep ? `The shop is at the ${shopNow().gate} ${level.way}` : '');
+  else text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})${skip}` : '');
   // money earned pops up next to the crosshair, adding up while you keep killing
   if (cashWas !== null && p[8] > cashWas && !prep) { gain = now - gainAt < 1200 ? gain + p[8] - cashWas : p[8] - cashWas; gainAt = now; text($('gain'), '+$' + gain); } cashWas = p[8]; isOn($('gain'), 'show', now - gainAt < 1200 && !wheel.isOpen);
-  feed = feed.filter((f) => now - f.at < 7000); text($('feed'), feed.map((f) => f.m).join('\n'));
+  feed = feed.filter((f) => now - f.at < 7000); text($('feed'), (tm ? feed.slice(-3) : feed).map((f) => f.m).join('\n'));
 }
 
 // ---------- radar: whatever way I look is up ----------
@@ -409,7 +476,7 @@ const mixAngle = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) *
 let told = '';
 function tell(scene, now) { // the film, and the words of the story
   const film = !!me && !!cur && cur.ph === 'drive', t = (now - (film ? filmAt : arrivedAt)) / 1000, story = STORY[lv], line = !me ? '' : film ? lineAt(story.film, t) : t < 9 && cur.ph === 'prep' ? story.intro : '';
-  document.body.classList.toggle('film', film); $('fade').style.opacity = !me ? 0 : film ? Math.max(1 - t / 0.9, (t - level.drive + 1.6) / 1.4) : 1 - t / 1.6; const key = (film ? '' : level.name) + line; $('skip').hidden = !film; if (film) { const r = cur.p.filter((q) => q[10]).length; text($('skip'), `T to skip${cur.p.length > 1 ? ` (${r}/${cur.p.length})` : ''}`); }
+  document.body.classList.toggle('film', film); $('fade').style.opacity = !me ? 0 : film ? Math.max(1 - t / 0.9, (t - level.drive + 1.6) / 1.4) : 1 - t / 1.6; const key = (film ? '' : level.name) + line; $('skip').hidden = !film; if (film) { const r = cur.p.filter((q) => q[10]).length; text($('skip'), `${touch.on ? 'Tap' : 'T'} to skip${cur.p.length > 1 ? ` (${r}/${cur.p.length})` : ''}`); }
   if (told !== key) { told = key; $('story').hidden = !line; $('story').firstElementChild.textContent = film ? '' : level.name; $('story').lastElementChild.textContent = line; $('story').style.animation = 'none'; void $('story').offsetWidth; $('story').style.animation = ''; }
   if (!film) return; const f = view.film; scene.film = { t, colors: cur.p.map((p) => View.color(p[0])) }; const revs = f.v / 640; f.sound = (k) => snd.play(k === 'bang' ? 'bang' : 'crash'); snd.engine(t < 0.7 || t > level.drive - 1.5 || (!f.final && t > 13.6) ? 0 : 0.4, t < 1.4 ? 0.25 : 0.2 + revs * 0.75 + Math.sin(t * 2) * 0.02); snd.rain(f.final ? 1 - revs * 0.6 : Math.min(1, Math.max(0, (t - 8) / 4)));
 }
@@ -442,7 +509,7 @@ function frame(now) {
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }
     scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
-    snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene);
+    snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene); if (touch.on) touchHud(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('board').hidden = !keys.Tab; $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
     $('bite').style.opacity = bite; if (bite > 0) $('bite').style.transform = `rotate(${Math.atan2(biteAt[1] - me.y, biteAt[0] - me.x) - look.a}rad)`;
@@ -451,4 +518,4 @@ function frame(now) {
 }
 window.ZH = { view, snd, voice, look, free: false, get me() { return me; }, get cur() { return cur; }, get shopping() { return shopping; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; }, get level() { return level; } }; // for poking around in the console; free = play without mouse lock (tests)
 if (view) requestAnimationFrame(frame);
-refresh();
+if (spot) { invited = null; retryUntil = performance.now() + 5000; rejoin(); } else refresh(); // the page was reloaded in the middle of a game
