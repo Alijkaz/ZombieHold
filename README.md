@@ -8,7 +8,7 @@ Online co-op first-person zombie shooter + tower defense. Keep the generator ali
 
 Set `PORT` to use another port. Players pick a server from the list or create one, public or private with a 4-digit PIN. While you play, the address bar is an invite link.
 
-Between waves a shopkeeper sets up a stall at one of the four gates, a different one each time (yellow dot on the radar, and on the compass). Walk up and press `B` to buy guns, buildings and grenades, or to sell buildings you carry. The stall is gone during a wave: then you only have what's in your inventory. Hold `Q` for the build wheel (place, repair, pick up) and press `G` to throw a grenade. Damage stays between waves; repairs are free and four times faster between waves.
+Between waves a shopkeeper sets up a stall at one of the four gates, a different one each time (yellow dot on the radar, and on the compass). Walk up and press `B` to buy guns, buildings and grenades, or to sell buildings you carry. During a wave the shop is closed: then you only have what's in your inventory. Hold `Q` for the build wheel (place, repair, pick up) and press `G` to throw a grenade. Damage stays between waves; repairs are free and four times faster between waves.
 
 Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minutes, 5 wrong PINs per minute, 20 connections. An empty server closes after 45 seconds. Behind a reverse proxy the visitor's IP is read from `X-Forwarded-For`; in that case don't expose the game's own port to the internet, or the limits can be dodged.
 

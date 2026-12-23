@@ -32,7 +32,8 @@ class Room {
     this.spawnPlayer(p);
   }
   spawnPlayer(p) { const a = Math.random() * 6.28; p.x = CORE.x + Math.cos(a) * 85; p.y = CORE.y + Math.sin(a) * 85; p.z = p.vx = p.vy = p.vz = 0; p.hp = PLAYER.hp; p.dead = 0; p.hurt = 0; S.collide(p, PLAYER.r, this.solidP); }
-  solidP = (tx, ty) => { if (S.mapSolid(tx, ty) || (this.phase === 'prep' && S.shopTile(this.shop, tx, ty))) return true; const b = this.builds.get(ty * W + tx); return !!b && BUILDS[b.k].solid; };
+  wall = (tx, ty) => S.mapSolid(tx, ty) || S.shopTile(this.shop, tx, ty); // the map and the shop's stall
+  solidP = (tx, ty) => { if (this.wall(tx, ty)) return true; const b = this.builds.get(ty * W + tx); return !!b && BUILDS[b.k].solid; };
 
   world = { solid: this.solidP, floor: (tx, ty) => { const b = this.builds.get(ty * W + tx); return b && b.k === 'wall' ? PLAYER.step : 0; } }; // you stand on top of barricades
 
@@ -150,9 +151,9 @@ class Room {
     }
   }
   stepOk(x, y, dx, dy) {
-    if (S.mapSolid(x + dx, y + dy)) return false;
+    if (this.wall(x + dx, y + dy)) return false;
     if (!dx || !dy) return true;
-    const blocked = (a, b) => S.mapSolid(a, b) || this.builds.has(b * W + a); // no squeezing past corners
+    const blocked = (a, b) => this.wall(a, b) || this.builds.has(b * W + a); // no squeezing past corners
     return !blocked(x + dx, y) && !blocked(x, y + dy) && !this.builds.has((y + dy) * W + x + dx) && !this.builds.has(y * W + x);
   }
 
@@ -196,8 +197,10 @@ class Room {
     const bonus = 75 + 25 * this.wave;
     this.say(`Wave ${this.wave} cleared: +$${bonus}. The shop is at the ${SHOPS[this.shop].gate} gate`);
     for (const p of this.players.values()) { p.cash += bonus; p.nades = Math.max(p.nades, Math.min(NADE.max, p.nades + NADE.gain)); p.ready = false; if (p.dead) this.spawnPlayer(p); p.hp = PLAYER.hp; }
+    const at = SHOPS[this.shop]; for (const p of this.players.values()) if (Math.abs(p.x - at.x) < S.T + PLAYER.r && Math.abs(p.y - at.y) < S.T / 2 + PLAYER.r) p.y = at.y + Math.sin(at.face) * (S.T / 2 + PLAYER.r + 2); // the stall landed on them: put them in front of it
     this.core = Math.min(CORE.hp, this.core + 100);
-    this.buildsDirty = true; this.wave++; this.phase = 'prep'; this.timer = PREP;
+    this.reflow(); // the stall moved
+    this.wave++; this.phase = 'prep'; this.timer = PREP;
   }
 
   repair(p) {
@@ -282,7 +285,7 @@ class Room {
   }
 
   stepZombies() {
-    const zs = this.zombies, solid = (x, y) => S.mapSolid(x, y) || this.builds.has(y * W + x);
+    const zs = this.zombies, solid = (x, y) => this.wall(x, y) || this.builds.has(y * W + x);
     for (const z of zs) {
       if (z.hp <= 0) continue;
       z.cd -= DT;

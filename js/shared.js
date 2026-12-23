@@ -10,8 +10,8 @@
   const JUMP = { up: 215, gravity: 620, air: 40, max: 460, grip: 0.45 };
   const CORE = { x: 30 * T, y: 20 * T, r: 42, hp: 1000, tiles: [[29, 19], [30, 19], [29, 20], [30, 20]] };
 
-  // The shopkeeper is only there between waves, at another gate each time. The ground around the gates can't be built on, so the stall
-  // never takes a building spot. x, y = middle of the stall (two tiles wide, solid while it stands), face = map angle its front looks to.
+  // The shop: open between waves, closed during one, and at another gate after each wave. The ground around the gates can't be built on, so the stall
+  // never takes a building spot. x, y = middle of the stall (two tiles wide, solid), face = map angle its front looks to.
   // range = how close you must be to buy, refund = share of the price you get back, stack = most you can carry of one building
   const SHOP = { range: 120, refund: 0.7, stack: 99 };
   const SHOPS = [

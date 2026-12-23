@@ -169,13 +169,17 @@ export class View {
     this.shop = new THREE.Group(); this.shop.visible = false; this.shopUp = 0; this.scene.add(this.shop);
     const part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; this.shop.add(m); return m; };
     part(stallModel()); this.keeper = part(keeperModel()); this.keeper.position.z = -4; part(this.guns[3]).position.set(-24, 17, -23); part(this.guns[2]).position.set(-22, 28, -23);
+    this.staff = 0; const sc = document.createElement('canvas'); sc.width = 384; sc.height = 144; const g = sc.getContext('2d'); g.fillStyle = '#8f1d14'; g.fillRect(0, 0, 384, 144); g.strokeStyle = '#f3ead6'; g.lineWidth = 8; g.strokeRect(12, 12, 360, 120); g.fillStyle = '#f3ead6'; g.font = '900 78px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('CLOSED', 192, 76, 330);
+    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8; const face = new THREE.MeshLambertMaterial({ map: st, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0.35 }), edge = new THREE.MeshLambertMaterial({ color: '#5a130d' }); // glows a little: waves are dark
+    this.closed = new THREE.Group(); this.closed.position.set(0, 48, 21); this.closed.rotation.z = -0.05; const board = new THREE.Mesh(new THREE.BoxGeometry(48, 18, 1.5), [edge, edge, edge, edge, face, face]); board.castShadow = true; this.closed.add(board, new THREE.Mesh(model([box(0.8, 17, 0.8, -20, 17, 0, '#cbb98f'), box(0.8, 17, 0.8, 20, 17, 0, '#cbb98f')]), solidMat)); this.shop.add(this.closed);
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.font = '900 72px system-ui'; x.textAlign = 'center'; x.lineWidth = 14; x.lineJoin = 'round'; x.strokeStyle = '#1b1204'; x.fillStyle = '#ffb52e'; x.strokeText('SHOP', 128, 72); x.fillText('SHOP', 128, 72);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; this.shopTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })); this.shopTag.renderOrder = 12; this.scene.add(this.shopTag);
   }
-  drawShop({ shop, x, y, now, dt }) { // pops up between waves; the shopkeeper looks at you
-    if (shop) this.shopAt = shop; this.shopUp = Math.max(0, Math.min(1, this.shopUp + (shop ? dt : -dt) * 2.5)); const up = this.shopUp, at = this.shopAt; this.shop.visible = this.shopTag.visible = up > 0; if (!up) return;
+  drawShop({ shop, open, x, y, now, dt }) { // the stall moves after each wave. Open: the shopkeeper looks at you. Closed: nobody there, and a sign
+    if (this.shopUp === 0) this.shopAt = shop; const at = this.shopAt, here = !!shop && shop === at; this.shopUp = Math.max(0, Math.min(1, this.shopUp + (here ? dt : -dt) * 2.5)); const up = this.shopUp; this.shop.visible = up > 0; this.shopTag.visible = up > 0 && open; if (!up) return;
+    this.staff = Math.max(0, Math.min(1, this.staff + (open ? dt : -dt) * 2.5)); this.keeper.visible = this.staff > 0; this.closed.visible = !open;
     this.shop.position.set(at.x, 0, at.y); this.shop.rotation.y = Math.PI / 2 - at.face; this.shop.scale.setScalar(Math.max(0.01, 1 - (1 - up) ** 3));
-    const turn = Math.atan2(y - at.y, x - at.x) - at.face, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6;
+    const turn = Math.atan2(y - at.y, x - at.x) - at.face, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6 - 52 * (1 - this.staff) ** 2; // ducks behind the counter
     const away = Math.hypot(x - at.x, y - at.y), k = Math.max(0.45, Math.min(2.5, away / 330)) * up; this.shopTag.material.opacity = Math.max(0, Math.min(1, (away - 170) / 80)); // no need for the sign when you stand in front of it
     this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(at.x, 84 + 14 * k, at.y);
   }

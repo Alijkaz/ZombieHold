@@ -17,7 +17,7 @@ const look = { a: -Math.PI / 2, v: 0 };                              // yaw (sam
 let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0, bite = 0, biteAt = null, sens = 1, shopping = false, soft = false, pausedAt = 0; // shopping = the shop menu is open, soft = playing while the browser hasn't given us the mouse (yet)
 const locked = () => !shopping && (document.pointerLockElement === cv || soft || !!window.ZH.free);
 const note = (m) => { feed.push({ m, at: performance.now() }); if (feed.length > 6) feed.shift(); };
-const solid = (x, y) => { if (S.mapSolid(x, y) || (cur && cur.ph === 'prep' && S.shopTile(cur.sh, x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
+const solid = (x, y) => { if (S.mapSolid(x, y) || (cur && S.shopTile(cur.sh, x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
 const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : 0; } };
 const snd = new Sound(), helps = new Map(); // helps = who shouted when, for the radar
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -366,7 +366,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.2, (now - last) / 1000)); last = now;
   if (me && cur) { acc += dt; while (acc >= DT) { acc -= DT; step(); } }
-  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', shop: cur && cur.ph === 'prep' ? SHOPS[cur.sh] : null, zombies: [], players: [], nades: [], builds, ghost: null };
+  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', shop: cur ? SHOPS[cur.sh] : null, open: !!cur && cur.ph === 'prep', zombies: [], players: [], nades: [], builds, ghost: null };
   if (me && cur) {
     const f = acc / DT; scene.x = prev.x + (me.x - prev.x) * f; scene.y = prev.y + (me.y - prev.y) * f; scene.a = look.a; scene.v = look.v;
     // blend the two snapshots around render time
