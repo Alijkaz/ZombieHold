@@ -14,7 +14,7 @@ const PORT = +process.env.PORT || 8095;
 const MAX_PLAYERS = 8, MAX_ROOMS = 30, HOLD = 60000, KEEP_EMPTY = HOLD; // how long (ms) a lost connection keeps its place in the game, and how long an empty server waits
 const PER_IP = { servers: 2, connections: 20 }; // active servers created / open connections (friends in one house share an IP)
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const FILES = ['index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/guns.js', 'js/people.js', 'js/hud.js', 'js/story.js', 'js/models.js', 'js/art.js', 'js/car.js', 'js/land.js', 'js/drive.js', 'js/sound.js', 'js/voice.js', 'js/mic.js', 'js/touch.js', 'lib/three.min.js', 'fonts/barlow-condensed-600.woff2', 'fonts/barlow-condensed-700.woff2']; // only these are served
+const FILES = ['index.html', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/guns.js', 'js/people.js', 'js/hud.js', 'js/story.js', 'js/models.js', 'js/art.js', 'js/car.js', 'js/box.js', 'js/land.js', 'js/drive.js', 'js/sound.js', 'js/voice.js', 'js/mic.js', 'js/touch.js', 'lib/three.min.js', 'fonts/barlow-condensed-600.woff2', 'fonts/barlow-condensed-700.woff2']; // only these are served
 
 const server = http.createServer((req, res) => {
   const rel = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';

@@ -1,16 +1,16 @@
 // One Room = one running game. The server owns everything: movement, bullets, zombies, money.
 'use strict';
 const S = require('./js/shared.js');
-const { T, W, H, DT, PLAYER, CORE, SHOP, FIX, MODES, NADE, THROW, JUMP, GUNS, TUNE, PUNCH, BUILDS, ZOMBIES, RISE, CRAWL, BURST, LEVELS } = S;
+const { T, W, H, DT, PLAYER, CORE, SHOP, FIX, MODES, NADE, THROW, JUMP, GUNS, TUNE, PUNCH, BOX, BUILDS, ZOMBIES, RISE, CRAWL, BURST, LEVELS } = S;
 const PREP = 45, OVER = 10, MAX_ALIVE = 220, WAIT = 12; // WAIT = how long the car waits for the rest once half the players are in
 const r1 = (v) => Math.round(v * 10) / 10;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-// distance along a ray until a map wall. The car only blocks players' shots, never turrets: h(d) = height of the shot, it can pass over
+// distance along a ray until a map wall. The car and the boxes only block players' shots, never turrets: h(d) = height of the shot, it can pass over
 function rayWall(L, x, y, dx, dy, max, h) {
   for (let d = 0; d < max; d += 8) {
     const tx = Math.floor((x + dx * d) / T), ty = Math.floor((y + dy * d) / T);
-    if (L.solid(tx, ty) && (L.map[ty * W + tx] !== 4 || (h && h(d) < S.carTop(tx)))) return d;
+    if (L.solid(tx, ty) && (!L.low(tx, ty) || (h && h(d) < L.low(tx, ty)))) return d;
   }
   return max;
 }
@@ -27,7 +27,7 @@ class Room {
   }
   enter(lv) { // everyone starts a level at the car, with nothing built and no parts fitted
     this.lv = lv; this.level = LEVELS[lv]; this.phase = 'prep'; this.timer = PREP + 15; this.shop = Math.floor(Math.random() * this.level.shops.length); this.core = CORE.hp; this.leaving = 0;
-    this.parts = this.level.parts.map(() => ({ paid: 0, done: false })); this.zombies = []; this.nades = []; this.queue = []; this.spawnCd = 0;
+    this.parts = this.level.parts.map(() => ({ paid: 0, done: false })); this.zombies = []; this.nades = []; this.queue = []; this.spawnCd = 0; this.boxes = this.level.boxes.map(() => ({ state: 0, gun: 0, t: 0, by: 0 }));
     this.builds = new Map(); this.buildsDirty = true; this.flow = new Int32Array(W * H); this.huntFlow = new Int32Array(W * H); this.reflow();
     for (const p of this.everyone) { if (p.fresh) this.freshPlayer(p); else this.spawnPlayer(p); p.ready = p.aboard = false; p.reload = 0; }
   }
@@ -115,6 +115,8 @@ class Room {
     else if (m.t === 'up') this.upgrade(p, m.x, m.y);
     else if (m.t === 'tune') this.tune(p, m.i);
     else if (m.t === 'punch') this.punch(p);
+    else if (m.t === 'box') this.useBox(p);
+    else if (m.t === 'ammo') this.buyAmmo(p, m.i);
     else if (m.t === 'chat') this.chat(p, m.m);
     else if (m.t === 'fix') { if (Number.isInteger(m.x) && Number.isInteger(m.y) && m.x >= 0 && m.x < W) { p.fix = m.y * W + m.x; p.fixAt = this.time; } } // sent again and again while the button is held
     else if (m.t === 'buy') this.buy(p, m.c, m.k, m.n);
@@ -150,6 +152,23 @@ class Room {
     if (p.dead || this.still || p.pack || p.punched[p.gun] || p.cash < PUNCH.cost || !S.atTrunk(p)) return;
     p.cash -= PUNCH.cost; p.pack = PUNCH.time; p.reload = 0; this.events.push(['punch', p.id, 0]);
   }
+  // ---- mystery boxes: 0 = closed, 1 = the guns go by, 2 = offers one to whoever paid ----
+  useBox(p) {
+    const i = p.dead || p.pack || this.still ? -1 : this.level.boxAt(p), b = this.boxes[i]; if (!b) return;
+    if (b.state === 0) {
+      const bag = GUNS.map((g, k) => (p.guns[k] ? 0 : g.box || BOX.wall)); let n = Math.random() * bag.reduce((x, y) => x + y, 0); if (!n || p.cash < BOX.cost) return;
+      p.cash -= BOX.cost; Object.assign(b, { state: 1, gun: bag.findIndex((w) => (n -= w) < 0), t: BOX.spin, by: p.id }); this.events.push(['box', i, 1]);
+    } else if (b.state === 2 && (b.by === p.id || !this.players.has(b.by))) {
+      const k = b.gun; p.guns[k] = true; const g = this.gun(p, k); p.ammo[k] = g.mag; p.spare[k] = g.spare; p.gun = k; p.reload = 0; p.cd = 0.2; b.state = 0; this.events.push(['box', i, 3, p.id]);
+    }
+  }
+  stepBoxes() {
+    this.boxes.forEach((b, i) => { if (!b.state || (b.t -= DT) > 0) return; if (b.state === 1) { b.state = 2; b.t = BOX.hold; } else b.state = 0; this.events.push(['box', i, b.state]); });
+  }
+  buyAmmo(p, i) { // at the shop, for any gun you own
+    if (!this.atShop(p) || !Number.isInteger(i) || !p.guns[i]) return; const g = this.gun(p, i); if (!g.spare || p.spare[i] >= g.spare || p.cash < g.refill) return;
+    p.cash -= g.refill; p.spare[i] = g.spare; this.events.push(['buy', p.id]);
+  }
   stepPunch(p) {
     if (!p.pack) return; p.pack = Math.max(0, p.pack - DT); if (p.pack) return;
     const i = p.gun; p.punched[i] = true; const g = this.gun(p); p.ammo[i] = g.mag; p.spare[i] = g.spare; this.events.push(['punch', p.id, 1]); this.say(`${p.name} got the ${g.name}`);
@@ -174,7 +193,7 @@ class Room {
   stepNades() {
     const wall = (x, y) => x > 0 && y > 0 && x < W - 1 && y < H - 1 && this.level.map[y * W + x] === 1;
     for (const n of this.nades) {
-      const z0 = n.z, solid = (x, y) => this.level.solid(x, y) && !(z0 > THROW.wall && wall(x, y)); // high throws clear the inner walls
+      const z0 = n.z, solid = (x, y) => this.level.solid(x, y) && !(z0 > THROW.wall && wall(x, y)) && !(this.level.low(x, y) && z0 > this.level.low(x, y)); // high throws clear the inner walls, the car and the boxes
       n.fuse -= DT; n.vz -= JUMP.gravity * DT; n.z += n.vz * DT; let hard = 0;
       for (let k = 0; k < 4; k++) { // small steps, so it can't skip into a corner
         const ox = n.x, oy = n.y, x = ox + (n.vx * DT) / 4, y = oy + (n.vy * DT) / 4; n.x = x; n.y = y; S.collide(n, 5, solid);
@@ -182,7 +201,7 @@ class Room {
         const dx = n.x - x, dy = n.y - y, m = Math.hypot(dx, dy); if (m < 0.01) continue;
         const nx = dx / m, ny = dy / m, into = n.vx * nx + n.vy * ny; if (into < 0) { n.vx -= 1.5 * into * nx; n.vy -= 1.5 * into * ny; hard = Math.max(hard, -into); } // off the walls
       }
-      const floor = z0 > THROW.wall && wall(Math.floor(n.x / T), Math.floor(n.y / T)) ? THROW.wall + 2 : 3; // can land on top of a wall
+      const floor = z0 > THROW.wall && wall(Math.floor(n.x / T), Math.floor(n.y / T)) ? THROW.wall + 2 : this.level.low(Math.floor(n.x / T), Math.floor(n.y / T)) + 3; // can land on top of a wall
       if (n.z < floor) { n.z = floor; hard = Math.max(hard, -n.vz); n.vz = n.vz < -60 ? n.vz * -0.42 : 0; n.vx *= 0.72; n.vy *= 0.72; } // off the ground
       if (hard > 90) this.events.push(['bounce', Math.round(n.x), Math.round(n.y), Math.round(n.z)]);
       if (n.fuse > 0) continue;
@@ -275,7 +294,7 @@ class Room {
   step() {
     this.tick++; this.time += DT * 1000;
     for (const p of this.players.values()) this.stepPlayer(p);
-    this.stepNades();
+    this.stepNades(); this.stepBoxes();
     if (this.phase === 'prep') {
       this.timer -= DT;
       const all = [...this.players.values()];
@@ -468,6 +487,7 @@ class Room {
       t: 's', time: Math.round(this.time), ph: this.phase, lv: this.lv, sh: this.shop, w: this.wave, tm: Math.max(0, Math.ceil(this.timer)), core: Math.max(0, Math.ceil(this.core)), pt: this.parts.map((q, i) => [q.paid, S.partCost(this.level.parts[i], this.players.size), q.done ? 1 : 0]), go: Math.ceil(this.leaving), host: this.host?.id, left: this.queue.length + this.zombies.length,
       z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100), z.up > 0 ? -Math.ceil((z.up / RISE) * 100) : z.crawl ? 1 : 0]), // last one: 1 = crawls, below 0 = % still to go out of the ground
       p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0, p.low ? 1 : 0, p.reload ? 1 : 0, Math.round(p.z), p.aboard ? 1 : 0, Math.ceil(p.safe), p.punched[p.gun] ? 1 : 0, p.pack ? 1 : 0]),
+      bx: this.boxes.map((b) => [b.state, b.state === 2 ? b.gun : -1, r1(b.t), b.by]),
       n: this.nades.map((n) => [n.id, Math.round(n.x), Math.round(n.y), Math.round(n.z)]),
       e: this.events,
     };

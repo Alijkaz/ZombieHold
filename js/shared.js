@@ -20,21 +20,35 @@
   // range = how close you must be to buy, refund = share of the price you get back, stack = most you can carry of one building
   const SHOP = { range: 120, refund: 0.7, stack: 99 };
   // key = number key. rate = shots/s, spread = radians (0 = goes exactly where you aim), pierce = extra zombies a bullet goes through, push = how hard one bullet knocks a body about (looks only)
+  // keeps = empty cases stay in until you reload, hand = held in one hand, pump / bolt = worked by hand after each shot, zoom = how much further aiming zooms in
   // spare = bullets you can carry besides the ones in the gun (0 = never runs out), refill = price of filling that up again, at the wall the gun hangs on
   const GUNS = [
-    { name: 'Pistol', cost: 0, spare: 0, refill: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0, push: 1 },
+    { name: 'Pistol', cost: 0, spare: 0, refill: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0, push: 1, hand: true },
     { name: 'SMG', cost: 450, spare: 210, refill: 90, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0, pellets: 1, pierce: 0, push: 0.6 },
-    { name: 'Shotgun', cost: 700, spare: 36, refill: 110, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1, push: 0.6 },
+    { name: 'Shotgun', cost: 700, spare: 36, refill: 110, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1, push: 0.6, pump: true },
     { name: 'Rifle', cost: 1400, spare: 180, refill: 200, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2, push: 1.3 },
     { name: 'Minigun', cost: 3500, spare: 450, refill: 350, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1, push: 0.7 },
+    // these only come out of a mystery box. box = how often, compared to the others
+    { name: 'Magnum', box: 10, cost: 0, spare: 60, refill: 150, dmg: 115, rate: 2.2, mag: 6, reload: 2.0, range: 1200, spread: 0, pellets: 1, pierce: 2, push: 2, hand: true, keeps: true },
+    { name: 'Desert Eagle', box: 10, cost: 0, spare: 70, refill: 150, dmg: 78, rate: 3.6, mag: 7, reload: 1.3, range: 1100, spread: 0, pellets: 1, pierce: 1, push: 1.6, hand: true },
+    { name: 'MP5', box: 12, cost: 0, spare: 240, refill: 150, dmg: 21, rate: 13, mag: 30, reload: 1.4, range: 900, spread: 0, pellets: 1, pierce: 0, push: 0.6 },
+    { name: 'P90', box: 10, cost: 0, spare: 300, refill: 180, dmg: 18, rate: 16, mag: 50, reload: 1.9, range: 900, spread: 0, pellets: 1, pierce: 0, push: 0.5 },
+    { name: 'AK-47', box: 10, cost: 0, spare: 210, refill: 250, dmg: 45, rate: 9, mag: 30, reload: 1.8, range: 1400, spread: 0, pellets: 1, pierce: 2, push: 1.4 },
+    { name: 'M4A1', box: 10, cost: 0, spare: 240, refill: 250, dmg: 34, rate: 12, mag: 30, reload: 1.5, range: 1400, spread: 0, pellets: 1, pierce: 1, push: 1.1 },
+    { name: 'SCAR-H', box: 8, cost: 0, spare: 160, refill: 280, dmg: 64, rate: 7, mag: 20, reload: 1.7, range: 1500, spread: 0, pellets: 1, pierce: 3, push: 1.6 },
+    { name: 'AWP', box: 8, cost: 0, spare: 40, refill: 250, dmg: 420, rate: 0.9, mag: 5, reload: 2.6, range: 2000, spread: 0, pellets: 1, pierce: 7, push: 3, zoom: 2.4, bolt: true },
+    { name: 'AA-12', box: 6, cost: 0, spare: 120, refill: 300, dmg: 15, rate: 4.5, mag: 20, reload: 2.4, range: 460, spread: 0.095, pellets: 8, pierce: 1, push: 0.6 },
+    { name: 'M249', box: 5, cost: 0, spare: 400, refill: 350, dmg: 36, rate: 13, mag: 100, reload: 4.0, range: 1200, spread: 0, pellets: 1, pierce: 2, push: 0.9 },
   ];
   // Upgrades for guns you own, sold at the shop: the price of each step. Every step adds these shares of the gun's own numbers (reload: takes off)
-  const TUNE = { cost: [[150, 300, 550], [250, 500, 900], [350, 650, 1150], [600, 1100, 1800], [1200, 2200, 3400]], dmg: 0.25, mag: 0.2, spare: 0.2, reload: 0.1 };
+  const TUNE = { cost: [[150, 300, 550], [250, 500, 900], [350, 650, 1150], [600, 1100, 1800], [1200, 2200, 3400], [350, 650, 1150], [350, 650, 1150], [400, 750, 1300], [400, 750, 1300], [650, 1200, 2000], [650, 1200, 2000], [700, 1300, 2100], [700, 1300, 2100], [800, 1500, 2400], [1000, 1900, 3000]], dmg: 0.25, mag: 0.2, spare: 0.2, reload: 0.1 };
   // Pack a Punch, in the trunk of the car, also during waves: a new name, colour and bigger numbers on top of the upgrades. time = seconds your gun is in there
-  const PUNCH = { cost: 2500, time: 3.5, dmg: 2, mag: 1.5, spare: 1.5, names: ['Last Word', 'Buzzkill', 'Dirt Nap', 'Long Goodbye', 'Rainmaker'] };
+  const PUNCH = { cost: 2500, time: 3.5, dmg: 2, mag: 1.5, spare: 1.5, names: ['Last Word', 'Buzzkill', 'Dirt Nap', 'Long Goodbye', 'Rainmaker', 'Judge & Jury', 'Sandstorm', 'Night Shift', 'Hornet Nest', 'Red Dawn', 'Freedom', 'Heartbreaker', 'Moonshot', 'Mincer', 'Thunderstruck'] };
   const TUNED = GUNS.map((g, i) => [0, ...TUNE.cost[i]].map((_, n) => ({ ...g, dmg: g.dmg * (1 + TUNE.dmg * n), mag: Math.round(g.mag * (1 + TUNE.mag * n)), spare: Math.round(g.spare * (1 + TUNE.spare * n)), reload: g.reload * (1 - TUNE.reload * n) })));
   const PUNCHED = TUNED.map((all, i) => all.map((g) => ({ ...g, name: PUNCH.names[i], dmg: g.dmg * PUNCH.dmg, mag: Math.round(g.mag * PUNCH.mag), spare: Math.round(g.spare * PUNCH.spare) })));
   const gunOf = (i, n, punched) => (punched ? PUNCHED : TUNED)[i][n || 0]; // gun i after n upgrades
+  // Mystery boxes: pay, watch the guns go by for `spin` seconds, then take the one it stops at within `hold` seconds. Only a gun you don't have. wall = how often a gun that also hangs on a wall comes out. top = how high you stand on it
+  const BOX = { cost: 950, spin: 4, hold: 12, range: 90, top: 24, wall: 6 };
   const RACK = 85; // how close you must be to a gun on a wall to buy it. Works during waves too
   // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
   // fuse in s, dmg at the centre (edge = 35%)
@@ -85,7 +99,8 @@
   // Everything about a place: [x, y, w, h] in tiles, points in tiles. Win one by buying all its car parts and driving off; the last one ends the game.
   // parts = what the car needs here (price for one player, see partCost), drive = length of the film that follows (s), more = extra zombies,
   // mix(wave) = chance of [runner, brute, bloater], guns = guns on walls: x, y = on the wall's surface, face = map angle the wall looks to
-  // map values: 0 ground, 1 wall, 2 building, 3 tree, 4 car, 5 thicket
+  // boxes = mystery boxes, like the shops: x, y = middle (two tiles wide along x), face = where the front looks to
+  // map values: 0 ground, 1 wall, 2 building, 3 tree, 4 car, 5 thicket, 6 mystery box
   const S = Math.PI / 2, WEST = Math.PI, N = -Math.PI / 2;
   const LEVELS = [{
     name: 'The crossroads', theme: 'farm', way: 'gate', drive: 17, more: 1,
@@ -100,6 +115,7 @@
       { gate: 'south', x: 34 * T, y: 36.5 * T, face: N }, { gate: 'west', x: 3 * T, y: 16.5 * T, face: S },
     ],
     guns: [{ gun: 1, x: 23.5 * T, y: 25 * T, face: S }, { gun: 2, x: 30 * T, y: 7 * T, face: N }, { gun: 3, x: 30 * T, y: 33 * T, face: S }, { gun: 4, x: 9 * T, y: 20 * T, face: WEST }],
+    boxes: [{ x: 14 * T, y: 13.5 * T, face: S }, { x: 46 * T, y: 13.5 * T, face: S }, { x: 14 * T, y: 26.5 * T, face: N }, { x: 46 * T, y: 26.5 * T, face: N }],
     blocks: [[12, 8, 8, 5], [40, 8, 8, 5], [12, 27, 8, 5], [40, 27, 8, 5]].map((r) => ({ kind: 'house', r })),
     walls: [
       [22, 15, 3, 1], [22, 16, 1, 2], [35, 15, 3, 1], [37, 16, 1, 2], [22, 24, 3, 1], [22, 22, 1, 2], [35, 24, 3, 1], [37, 22, 1, 2],
@@ -120,6 +136,7 @@
       { gate: 'south', x: 39 * T, y: 36.5 * T, face: N }, { gate: 'west', x: 3 * T, y: 21.5 * T, face: S },
     ],
     guns: [{ gun: 1, x: 25.5 * T, y: 16 * T, face: N }, { gun: 2, x: 38.5 * T, y: 27 * T, face: S }, { gun: 3, x: 39.5 * T, y: 17 * T, face: N }, { gun: 4, x: 8 * T, y: 14 * T, face: WEST }],
+    boxes: [{ x: 22 * T, y: 11.5 * T, face: S }, { x: 53 * T, y: 12.5 * T, face: S }, { x: 24 * T, y: 32.5 * T, face: S }, { x: 54 * T, y: 30.5 * T, face: N }],
     blocks: [{ kind: 'temple', r: [18, 5, 8, 6] }, { kind: 'plane', r: [19, 29, 10, 3] }],
     walls: [[24, 16, 3, 1], [24, 17, 1, 1], [38, 17, 3, 1], [40, 18, 1, 2], [24, 24, 1, 2], [24, 26, 3, 1], [37, 26, 3, 1], [39, 24, 1, 2], [8, 12, 1, 4], [9, 15, 2, 1], [52, 31, 4, 1]],
     trees: 70, // scattered at random, but the same way everywhere
@@ -148,6 +165,7 @@
     for (const g of d.gates) fill(g.x, g.y, g.w, g.h, 0);
     for (const b of d.blocks) fill(...b.r, 2);
     for (const r of d.walls) fill(...r, 1);
+    for (const b of d.boxes) fill(b.x / T - 1, Math.floor(b.y / T), 2, 1, 6);
     if (d.river) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (lineDist2(x + 0.5, y + 0.5, d.river) < (d.riverWidth / 2) ** 2 && !d.bridges.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h)) wet[y * W + x] = 1;
     let trees = d.trees;
     if (typeof trees === 'number') {
@@ -158,8 +176,11 @@
     for (const [x, y] of CORE.tiles) map[y * W + x] = 4;
     const solid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || map[ty * W + tx] !== 0, isWet = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && wet[ty * W + tx] === 1;
     return {
-      ...d, trees, map, wet, solid, isWet, isCar: (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && map[ty * W + tx] === 4, canBuild: (tx, ty) => !solid(tx, ty) && !nearGate(tx, ty) && !isWet(tx, ty),
+      ...d, trees, map, wet, solid, isWet, 
+      low: (tx, ty) => { const v = tx >= 0 && ty >= 0 && tx < W && ty < H ? map[ty * W + tx] : 0; return v === 4 ? carTop(tx) : v === 6 ? BOX.top : 0; }, // height of what you can climb and shoot over: the car and the boxes
+      canBuild: (tx, ty) => !solid(tx, ty) && !nearGate(tx, ty) && !isWet(tx, ty),
       shopTile: (i, tx, ty) => { const q = d.shops[i]; return ty === Math.floor(q.y / T) && (tx === q.x / T || tx === q.x / T - 1); },
+      boxAt: (o) => d.boxes.findIndex((b) => Math.hypot(b.x - o.x, b.y - o.y) < BOX.range && Math.sin(b.face) * (o.y - b.y) > 0), // the box within reach, or -1
       gunAt: (o) => { let best = RACK, i = -1; d.guns.forEach((g, j) => { const q = Math.hypot(g.x - o.x, g.y - o.y); if (q < best && Math.cos(g.face) * (o.x - g.x) + Math.sin(g.face) * (o.y - g.y) > 0) { best = q; i = j; } }); return i; }, // the wall gun within reach, or -1
       hard: (tx, ty) => d.roads.some(([x, y, w, h]) => tx > x && tx < x + w && ty > y && ty < y + h) || d.bridges.some(([x, y, w, h]) => tx > x && tx < x + w && ty > y && ty < y + h), // for footsteps
     };
@@ -187,8 +208,8 @@
   const LEDGE = 22; // how much higher than your feet something may be to pull yourself up onto it
   // wall(tx, ty) = walls, the car and the stall. buildAt(tx, ty) = the building there, if any
   function makeWorld(level, wall, buildAt) {
-    const top = (x, y) => { const b = buildAt(x, y); return b ? BUILDS[b.k].top || PLAYER.step : level().isCar(x, y) ? carTop(x) : level().isWet(x, y) ? PLAYER.wade : 0; };
-    return { floor: top, wet: (x, y) => level().isWet(x, y), solid: (x, y, z) => { const b = buildAt(x, y); if (wall(x, y) && !level().isCar(x, y)) return true; return (level().isCar(x, y) || (!!b && BUILDS[b.k].solid)) && top(x, y) > z + LEDGE; } };
+    const top = (x, y) => { const b = buildAt(x, y); return b ? BUILDS[b.k].top || PLAYER.step : level().low(x, y) || (level().isWet(x, y) ? PLAYER.wade : 0); };
+    return { floor: top, wet: (x, y) => level().isWet(x, y), solid: (x, y, z) => { const b = buildAt(x, y); if (wall(x, y) && !level().low(x, y)) return true; return (level().low(x, y) || (!!b && BUILDS[b.k].solid)) && top(x, y) > z + LEDGE; } };
   }
   // One movement step. p = { x, y, z, vx, vy, vz }, z = feet height.
   // keys bitmask: 1 forward, 2 back, 4 left, 8 right, 16 run (forward only), 32 crouch, 64 jump; relative to the look
@@ -221,5 +242,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, BOX, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
 });

@@ -6,6 +6,7 @@ import { GunView } from './gun.js';
 import { gunGeometry, heldGun, gunMat, punchMat, punchTime } from './guns.js';
 import { COLORS, playerModel, playerLeg, keeperBody, keeperHead, stallModel } from './people.js';
 import { makeCar, Smoke } from './car.js';
+import { Boxes } from './box.js';
 import { buildLand, dropLand, Rain, THEMES } from './land.js';
 import { Drive } from './drive.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
@@ -80,7 +81,7 @@ export class View {
     this.scene.add(this.flash, this.blast, this.glow);
     this.torch = new THREE.SpotLight('#fff1d0', 0, 900, 0.5, 0.7, 0.8); this.scene.add(this.torch, this.torch.target);
     const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(90, 3), new THREE.MeshBasicMaterial({ color: '#f2efdc', fog: false })); this.moon = moon; this.scene.add(moon);
-    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 78, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene);
+    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 78, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene); this.boxes = new Boxes(this.scene);
     this.buildDynamic(); this.setLevel(0); this.film = new Drive(r); r.autoClear = false; r.info.autoReset = false; this.gun = new GunView(r); this.clear();
   }
   add(geo, material = solidMat, cast = true) { const m = new THREE.Mesh(geo, material); m.castShadow = cast; m.receiveShadow = true; this.scene.add(m); return m; }
@@ -93,7 +94,7 @@ export class View {
   setLevel(i) {
     if (this.lv === i) return; this.lv = i; this.level = S.LEVELS[i]; this.theme = THEMES[this.level.theme]; if (this.land) dropLand(this.land); this.land = buildLand(this.level); this.scene.add(this.land); this.clear(); this.shopUp = 0; this.smoke.list = []; this.night = 0;
     this.setParts(this.level.parts.map(() => false)); this.sky.color.set(this.theme.skyColor); this.moon.visible = !this.theme.rain;
-    for (const g of this.racks || []) this.scene.remove(g); this.racks = this.level.guns.map((d) => this.makeRack(d));
+    for (const g of this.racks || []) this.scene.remove(g); this.racks = this.level.guns.map((d) => this.makeRack(d)); this.boxes.set(this.level.boxes);
   }
   setParts(done) { this.car.set(this.level.parts, done); }
   makeRack({ gun, x, y, face }) { // a gun on a wall: chalk outline, boards, the gun
@@ -227,7 +228,7 @@ export class View {
     }
 
     if (s.film) { this.film.draw({ ...s.film, dt, now, w, h }); return; }
-    const base = s.menu ? 62 : this.baseFov, fov = s.aim ? (base * 38) / 62 : s.run ? base + 6 : base; this.torch.angle = Math.min(0.75, (0.5 * base) / 62); if (Math.abs(this.fov - fov) > 0.05) { this.fov += (fov - this.fov) * Math.min(1, dt * 12); this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
+    const base = s.menu ? 62 : this.baseFov, fov = s.aim ? (base * 38) / 62 / (S.GUNS[s.gun]?.zoom || 1) : s.run ? base + 6 : base; this.torch.angle = Math.min(0.75, (0.5 * base) / 62); if (Math.abs(this.fov - fov) > 0.05) { this.fov += (fov - this.fov) * Math.min(1, dt * 12); this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
     this.shake = Math.max(0, this.shake - dt); const near = Math.max(0, 1 - Math.hypot(s.x - (this.shakeAt || CORE).x, s.y - (this.shakeAt || CORE).y) / 700), k = this.shake * near * 0.05; // the car taking hits shakes the ground nearby
     this.cam.position.set(s.x, s.eye, s.y); if (s.menu) this.cam.position.set(CORE.x - Math.cos(s.a) * 480, 210, CORE.y - Math.sin(s.a) * 480);
     this.cam.rotation.set(s.v + (Math.random() - 0.5) * k, -s.a - Math.PI / 2 + (Math.random() - 0.5) * k, s.gun === -1 ? 0.5 : 0); this.cam.updateMatrixWorld();
@@ -238,7 +239,7 @@ export class View {
     this.scene.fog.color.set(th.fog[0]).lerp(col.set(th.fog[1]), n); this.scene.background.copy(this.scene.fog.color); this.scene.fog.near = MIX(th.near, n); this.scene.fog.far = MIX(th.far, n); this.moon.position.set(this.cam.position.x - 1500, 1050, this.cam.position.z - 2600);
     this.torch.intensity = s.menu ? 0 : n * th.torch; const d = v.set(0, 0, -1).applyQuaternion(this.cam.quaternion); this.torch.position.copy(this.cam.position); this.torch.target.position.copy(this.cam.position).addScaledVector(d, 200); this.torch.target.updateMatrixWorld();
     this.flash.intensity *= Math.exp(-dt * 28); this.blast.intensity *= Math.exp(-dt * 10);
-    this.drawCar(s); this.rain.draw(this.cam, now, th.rain);
+    this.drawCar(s); this.boxes.draw(s, this.cam, n); this.rain.draw(this.cam, now, th.rain);
 
     this.right = v.set(1, 0, 0).applyQuaternion(this.cam.quaternion).clone(); this.bars = 0; this.drawZombies(s); this.drawPlayers(s); this.drawBuilds(s); this.drawNades(s); this.drawFx(dt); this.drawGhost(s); this.drawShop(s);
     for (const m of [this.barBg, this.barFg]) { m.count = this.bars; m.instanceMatrix.needsUpdate = true; } this.barFg.instanceColor.needsUpdate = true;
@@ -348,7 +349,7 @@ export class View {
       const air = p.air && !p.dead; o.hop = p.dead ? 0 : p.z; if (air) o.go = 0; o.tuck = (o.tuck || 0) + ((air ? 1 : 0) - (o.tuck || 0)) * Math.min(1, dt * 14);
       o.fall += ((p.dead ? 1 : 0) - o.fall) * Math.min(1, dt * 9); o.kick = Math.max(0, o.kick - dt * 12);
       o.g.position.set(p.x, o.hop + o.fall * 7 + Math.abs(Math.sin(o.walk)) * 1.5 * o.go, p.y); o.g.rotation.set(0, -p.a, o.fall * 1.5, 'YXZ'); o.low = (o.low || 0) + ((p.low ? 1 : 0) - (o.low || 0)) * Math.min(1, dt * 12); o.g.scale.y = 1 - o.low * 0.35;
-      o.gun.geometry = this.guns[p.gun]; o.gun.material = p.punched ? punchMat : gunMat; o.punched = p.punched; o.body.geometry = p.gun === 0 ? o.short : o.long; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
+      o.gun.geometry = this.guns[p.gun]; o.gun.material = p.punched ? punchMat : gunMat; o.punched = p.punched; o.body.geometry = S.GUNS[p.gun].hand ? o.short : o.long; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
       o.gun.position.set(12 - (12 * Math.cos(rz) - 24 * Math.sin(rz)) - o.kick * 4, 24 - (12 * Math.sin(rz) + 24 * Math.cos(rz)), 0);
       const sw = Math.sin(o.walk) * 0.7 * o.go, back = Math.cos(dir - p.a) < -0.2 ? -1 : 1; o.legs[0].rotation.z = sw * back + o.tuck * 0.7; o.legs[1].rotation.z = -sw * back - o.tuck * 0.5;
       o.help = Math.max(0, (o.help || 0) - dt); o.helpTag.visible = o.help > 0; const hk = Math.max(0.35, Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.z) / 330) * (1 + Math.max(0, o.help - 2.7) * 2 + Math.sin(o.help * 14) * 0.05); if (o.help > 0) { o.helpTag.scale.set(80 * hk, (30 * hk) / o.g.scale.y, 1); if (p.dead) o.helpTag.position.set(30, 0, 0); else o.helpTag.position.set(0, (62 + 34 * hk) / o.g.scale.y, 0); } // grows with distance: readable from anywhere

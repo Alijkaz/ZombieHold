@@ -9,6 +9,16 @@ const T = {
   boom: { f: ['boom'], v: 0.9, echo: 0.4, far: 3, gap: 60 },
   pistol_out: { f: ['pistol_out'], v: 0.4 }, pistol_in: { f: ['pistol_in'], v: 0.5 }, pistol_rack: { f: ['pistol_rack'], v: 0.55 }, smg_out: { f: ['smg_out'], v: 1 }, smg_in: { f: ['smg_in'], v: 0.55 }, smg_rack: { f: ['smg_rack'], v: 0.55 },
   rifle_out: { f: ['rifle_out'], v: 0.5 }, rifle_in: { f: ['rifle_in'], v: 0.55 }, rifle_rack: { f: ['rifle_rack'], v: 0.5 }, minigun_out: { f: ['smg_out', 'metal'], v: 0.5, r: 0.75 }, minigun_in: { f: ['rifle_in'], v: 0.65, r: 0.7 },
+  // the guns from the mystery box, then what their reloads sound like
+  magnum: { f: ['magnum'], v: 0.95, echo: 0.5, far: 3 }, deagle: { f: ['deagle'], v: 0.95, echo: 0.4, far: 3 }, mp5: { f: ['mp5'], v: 0.65, r: 1.05, echo: 0.35, far: 2.5, vary: 0.05 }, p90: { f: ['p90'], v: 0.65, r: 1.2, echo: 0.25, far: 2.5, vary: 0.05 },
+  ak: { f: ['ak'], v: 0.95, r: 0.95, echo: 0.4, far: 3 }, m4: { f: ['m4'], v: 0.8, r: 1.06, echo: 0.3, far: 3 }, scar: { f: ['scar'], v: 0.72, r: 0.88, echo: 0.4, far: 3 }, awp: { f: ['awp'], v: 1.15, echo: 0.8, far: 4.5, vary: 0.02 },
+  aa12: { f: ['aa12'], v: 0.95, r: 0.95, echo: 0.45, far: 3 }, m249: { f: ['m249'], v: 0.85, r: 0.92, echo: 0.3, far: 3, vary: 0.05 },
+  magnum_out: { f: ['magnum_out'], v: 0.5 }, magnum_in: { f: ['magnum_in'], v: 0.9 }, magnum_rack: { f: ['magnum_rack'], v: 0.4 }, deagle_out: { f: ['pistol_out'], v: 0.5, r: 0.85 }, deagle_in: { f: ['pistol_in'], v: 0.6, r: 0.85 }, deagle_rack: { f: ['pistol_rack'], v: 0.65, r: 0.82 },
+  mp5_out: { f: ['smg_out'], v: 1, r: 1.1 }, mp5_in: { f: ['smg_in'], v: 0.55, r: 1.1 }, mp5_rack: { f: ['smg_rack'], v: 0.5, r: 1.12 }, p90_out: { f: ['rifle_out'], v: 0.45, r: 1.3 }, p90_in: { f: ['smg_in'], v: 0.5, r: 1.25 }, p90_rack: { f: ['smg_rack'], v: 0.45, r: 1.3 },
+  ak_out: { f: ['ak_out'], v: 0.4 }, ak_in: { f: ['ak_in'], v: 0.38 }, ak_rack: { f: ['ak_rack'], v: 0.4 }, m4_out: { f: ['rifle_out'], v: 0.5, r: 1.1 }, m4_in: { f: ['rifle_in'], v: 0.55, r: 1.1 }, m4_rack: { f: ['rifle_rack'], v: 0.5, r: 1.1 },
+  scar_out: { f: ['rifle_out'], v: 0.55, r: 0.85 }, scar_in: { f: ['rifle_in'], v: 0.65, r: 0.85 }, scar_rack: { f: ['ak_rack'], v: 0.42, r: 0.88 }, awp_out: { f: ['rifle_out'], v: 0.5, r: 0.8 }, awp_in: { f: ['rifle_in'], v: 0.6, r: 0.78 }, awp_rack: { f: ['bolt'], v: 0.7 },
+  aa12_out: { f: ['smg_out'], v: 1, r: 0.75 }, aa12_in: { f: ['ak_in'], v: 0.42, r: 0.78 }, aa12_rack: { f: ['aa12_rack'], v: 0.6 }, m249_out: { f: ['belt_out'], v: 0.6 }, m249_in: { f: ['belt_in'], v: 0.7 }, m249_rack: { f: ['belt_rack'], v: 0.75 },
+  box_open: { f: ['box_open'], v: 0.6, vary: 0.02, echo: 0.15, far: 1.5 }, box: { f: ['box'], v: 0.32, vary: 0, echo: 0.2, far: 1.5 }, box_done: { f: ['box_done'], v: 0.4, vary: 0, echo: 0.3, far: 1.5 }, box_close: { f: ['box_close'], v: 0.75, echo: 0.1, far: 1.5 },
   shell: { f: ['shell'], v: 1.1, vary: 0.08 }, pump: { f: ['pump'], v: 0.85 }, casing: { f: ['casing1', 'casing2', 'casing3'], v: 0.5, vary: 0.1, gap: 90, minor: true }, hull: { f: ['hull'], v: 0.45, minor: true },
   groan: { f: ['groan1', 'groan2', 'groan3', 'groan4', 'groan5', 'groan6'], v: 0.55, vary: 0.12, echo: 0.12 }, growl: { f: ['growl', 'groan5'], v: 0.75, vary: 0.1, echo: 0.1, gap: 900 },
   laugh: { f: ['laugh'], v: 0.9, vary: 0, echo: 0.45, gap: 3000 },
@@ -107,4 +117,4 @@ export class Sound {
     if (level) this.level = level; const at = this.level || level; this.play(at && at.hard(x / 40, y / 40) ? 'road' : 'grass', pos ? { x, y, h: 2, v } : { v });
   }
 }
-export const GUN_SOUND = ['pistol', 'smg', 'shotgun', 'rifle', 'minigun'];
+export const GUN_SOUND = ['pistol', 'smg', 'shotgun', 'rifle', 'minigun', 'magnum', 'deagle', 'mp5', 'p90', 'ak', 'm4', 'scar', 'awp', 'aa12', 'm249'];

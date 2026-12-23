@@ -10,7 +10,7 @@ Set `PORT` to use another port. Players pick a server from the list or create on
 
 **The story.** You start at a crossroads with a dead car. Between waves, buy its four parts from the shopkeeper (everyone can chip in; parts cost more with more players). When it runs, get in with `E`: once everyone is in you leave, or 12 seconds after half of you are. The car breaks down in the jungle, where it starts again but harder: five ways in, a river that slows you down, and bloaters that burst when they die. Fix the car once more to get out. If the car is wrecked in the jungle, you restart there with what you had when you arrived.
 
-**Guns** hang on walls around the map, during waves too. `E` buys the gun, or a refill of its bullets if you have it already. Only the pistol never runs out. At the shop each gun can be upgraded three times: more damage, a bigger magazine, more spare bullets and faster reloading. **Pack a Punch** is in the trunk of the car: for $2500 the gun in your hands gets a new name and colour, double damage and half as much ammo again. It works during waves too.
+**Guns** hang on walls around the map, during waves too. Ten more, like the AK-47, M4A1 and AWP, only come out of the four **mystery boxes** (purple on the radar): pay $950 with `E`, watch the guns go by and take what you get. It's always one you don't have yet. `E` buys the gun, or a refill of its bullets if you have it already. Only the pistol never runs out. At the shop each gun can be upgraded three times: more damage, a bigger magazine, more spare bullets and faster reloading. **Pack a Punch** is in the trunk of the car: for $2500 the gun in your hands gets a new name and colour, double damage and half as much ammo again. It works during waves too.
 
 **Zombies** dig themselves out of the ground around the gates. A hurt one may lose its legs and crawl on. Every wave pays more than the one before (`pay` in `js/shared.js`). When you die you come back after a while, and nothing can hurt you for the first 3 seconds.
 
@@ -45,7 +45,8 @@ Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minut
 - `js/land.js`: turns a level into ground, walls and trees, with its light and weather
 - `js/people.js`: models of the players (each colour is a different character), the shopkeeper and the stall
 - `js/art.js`: models of zombies, trees and buildings
-- `js/car.js`: the car, and smoke
+- `js/car.js`: the car with its trunk, and smoke
+- `js/box.js`: the mystery boxes
 - `js/drive.js`, `js/story.js`: the film between levels, and the words of the story
 - `icons/`: the game's icon. `icon.svg` is the source; the PNGs are the same picture with square corners
 - `server.js`: static files, server list, limits and WebSockets
