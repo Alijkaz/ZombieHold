@@ -1,36 +1,9 @@
-// The gun in your hands: models with moving parts, firing and reload animations. It lives in its own small scene,
+// The gun in your hands (its models are in guns.js): firing and reload animations. It lives in its own small scene,
 // drawn on top of the world so it never pokes through walls. Gun space: +x forward, +y up, +z right, barrel on the x axis.
 import * as THREE from '../lib/three.min.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
-const D = '#2c3134', M = '#4a5257', L = '#737d83', WOOD = '#80502d', SKIN = '#e7b48c', SLEEVE = '#4a5548', BRASS = '#d9a93a', X = Math.PI / 2;
-
-// mag/slide/spin move on their own. left = where the left hand rests, sight = height of the sights, m = muzzle, hold = magazine position for the hand
-const GUNS = [
-  { // pistol
-    body: [box(13, 1.7, 2.3, 5, -1.3, 0, D), box(4.2, 8, 2.3, -0.5, -5.5, 0, D, 0, -0.18), box(4, 0.7, 1, 4, -4, 0, D), box(1, 2, 0.8, 5.8, -3, 0, D)],
-    slide: [box(15, 2.8, 2.5, 6, 1, 0, M), box(0.8, 1, 0.5, 13, 2.8, 0, D), box(0.8, 0.9, 0.6, -0.8, 2.8, -0.8, D), box(0.8, 0.9, 0.6, -0.8, 2.8, 0.8, D), box(3, 1.4, 0.3, 6, 1.6, 1.25, D)],
-    mag: [box(3.2, 7.4, 1.7, -0.6, -5.8, 0, L, 0, -0.18), box(4, 0.8, 2.2, -1.4, -9.7, 0, D)], left: [-0.5, -6.5, -2], hold: [-1, -10, 0], m: 14, sight: 3.2,
-  },
-  { // smg
-    body: [box(19, 4, 3, 6, 0, 0, D), cyl(0.9, 0.9, 7, 19, 0.3, 0, M, 8, X), cyl(1.4, 1.4, 3, 22, 0.3, 0, D, 8, X), box(3.6, 7, 2.4, -0.5, -5, 0, D, 0, -0.2), box(9, 1, 1, -8, 0.5, 0, M), box(1.2, 6, 2.2, -12.5, -1, 0, D), box(8, 1, 1.6, 6, 2.5, 0, M), box(0.8, 1.6, 0.6, 14, 2.7, 0, L), box(6, 2, 3.4, 13, -2, 0, M)],
-    slide: [box(2.4, 1.1, 1.2, 4, 0.9, 2, L)], mag: [box(3, 10, 1.8, 7.5, -7, 0, L, 0, 0.1), box(3.4, 0.8, 2.2, 8, -12, 0, D)], left: [13.5, -4, 0], hold: [8, -11, 0], m: 24, sight: 3.6,
-  },
-  { // shotgun
-    body: [box(11, 4.4, 3.2, 3, -0.3, 0, D), cyl(1.2, 1.2, 28, 21, 0.9, 0, M, 10, X), cyl(1, 1, 21, 18, -1.6, 0, D, 8, X), box(13, 4, 2.6, -8, -2.6, 0, WOOD, 0, 0.18), box(3.4, 5, 2.4, -1.5, -3.6, 0, WOOD, 0, -0.5), box(0.6, 0.9, 0.6, 34, 2.4, 0, BRASS), box(4, 1.6, 0.3, 4, 0.2, 1.6, L)],
-    slide: [box(9, 3, 3.4, 18, -1.8, 0, WOOD), box(0.5, 3.1, 3.5, 16, -1.8, 0, D), box(0.5, 3.1, 3.5, 20, -1.8, 0, D)], mag: [cyl(0.95, 0.95, 3.4, 0, 0, 0, '#b3261c', 8, X), cyl(1.05, 1.05, 1, -2, 0, 0, BRASS, 8, X)], left: [18, -4, 0], hold: [4, -3, 0], m: 35, sight: 3.2,
-  },
-  { // rifle
-    body: [box(16, 4.2, 3, 4, 0, 0, D), box(13, 3.6, 3.4, 18, 0.2, 0, M), cyl(0.8, 0.8, 9, 29, 0.4, 0, D, 8, X), cyl(1.2, 1.2, 3.4, 33, 0.4, 0, M, 8, X), box(3.6, 7, 2.4, -1.5, -5, 0, D, 0, -0.25), box(9, 2, 2, -8, 0, 0, M), box(7, 5.4, 2.4, -11.5, -1.2, 0, D), box(24, 0.7, 1.4, 10, 2.5, 0, L),
-      box(4, 1, 2.6, 4, 3.2, 0, D), box(3, 3.6, 0.4, 4, 5.3, -1.6, D), box(3, 3.6, 0.4, 4, 5.3, 1.6, D), box(3, 0.4, 3.6, 4, 7.2, 0, D)],
-    slide: [box(2, 1.1, 1.3, 2, 0.8, 2, L)], mag: [box(3.8, 6, 1.9, 7, -4.8, 0, L, 0, 0.12), box(3.8, 5, 1.9, 8, -9.2, 0, L, 0, 0.3)], left: [18, -3, 0], hold: [8.5, -11, 0], m: 35, sight: 5.4,
-  },
-  { // minigun
-    body: [box(15, 7, 7, 2, 0, 0, M), cyl(3.8, 3.8, 3, 11, 0, 0, D, 12, X), box(3, 6, 2.4, -4, -5.5, 0, D, 0, -0.2), box(12, 1.4, 1.4, 3, 6, 0, D), box(1.4, 3, 1.4, -2.4, 4.6, 0, D), box(1.4, 3, 1.4, 8.4, 4.6, 0, D)],
-    spin: [...[0, 1, 2, 3, 4, 5].map((i) => cyl(0.75, 0.75, 24, 24, Math.cos(i * 1.047) * 2.4, Math.sin(i * 1.047) * 2.4, i % 2 ? L : D, 6, X)), cyl(3.3, 3.3, 1.2, 22, 0, 0, M, 12, X), cyl(3.3, 3.3, 1.2, 33, 0, 0, M, 12, X)],
-    mag: [box(9, 8, 6, 2, -6, -6, '#58623f'), box(9.4, 1, 6.4, 2, -2, -6, D), box(2, 1.6, 4, 2, -1, -4, BRASS)], left: [5, 6.4, 0], hold: [2, -10, -6], m: 37, sight: 8,
-  },
-];
-export const gunGeometry = (i) => { const g = GUNS[i]; return model([...g.body, ...(g.slide || []), ...(g.spin || []), ...(i === 2 ? [] : g.mag)]); }; // the whole gun in one piece, for the wall
+import { GUNS, BRASS, gunMat, rightHand, leftHand, rightSleeve, leftSleeve } from './guns.js';
+const L = '#737d83', X = Math.PI / 2;
 const FIRE = [ // back = recoil push, up = muzzle climb
   { back: 2.4, up: 0.13 }, { back: 1.2, up: 0.03 }, { back: 5, up: 0.24 }, { back: 1.8, up: 0.045 }, { back: 1, up: 0.02 },
 ];
@@ -45,16 +18,16 @@ export class GunView {
     this.sky = new THREE.HemisphereLight('#e4edf4', '#6a634c', 2.6); this.sun = new THREE.DirectionalLight('#ffe8c4', 2.6); this.sun.position.set(-4, 6, 4); this.light = new THREE.PointLight('#ffc861', 0, 140, 1);
     this.scene.add(this.sky, this.sun, this.light);
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; this.root.scale.setScalar(0.8); this.scene.add(this.root);
-    const mesh = (parts, parent) => { const m = new THREE.Mesh(model(parts), solidMat); parent.add(m); return m; };
-    this.guns = GUNS.map((d) => { const g = new THREE.Group(); g.visible = false; this.root.add(g); const o = { d, g, body: mesh(d.body, g), mag: mesh(d.mag, g) }; if (d.slide) o.slide = mesh(d.slide, g); if (d.spin) o.spin = mesh(d.spin, g); return o; });
-    this.right = mesh([box(4.6, 4.2, 4, -1, -4.6, 0.3, SKIN), box(5, 1.2, 1.2, 3, -3.4, 1.6, SKIN), box(24, 5.4, 5.6, -13, -8.4, 1.6, SLEEVE, 0, 0.3)], this.root);
-    this.left = mesh([box(4.6, 3.6, 4.4, 0, 0, 0, SKIN), box(1.4, 1.4, 5, 0.6, 1.8, 0.6, SKIN)], this.root);
-    this.arm = mesh([box(1, 4.6, 4.6, 0, 0, 0, SLEEVE)], this.root); // stretched from the left hand to the elbow every frame
+    this.cloth = new THREE.MeshLambertMaterial({ vertexColors: true, color: '#4a5548' }); const mesh = (parts, parent, mat = solidMat) => { const m = new THREE.Mesh(model(parts), mat); parent.add(m); return m; };
+    this.guns = GUNS.map((d) => { const g = new THREE.Group(); g.visible = false; this.root.add(g); const o = { d, g, body: mesh([d.body], g, gunMat), mag: mesh([d.mag], g, gunMat) }; if (d.slide) o.slide = mesh([d.slide], g, gunMat); if (d.spin) o.spin = mesh([d.spin], g, gunMat); return o; });
+    mesh([rightHand()], this.root); mesh([rightSleeve()], this.root, this.cloth); this.left = mesh([leftHand()], this.root);
+    this.arm = mesh([leftSleeve()], this.root, this.cloth); // stretched from the left hand to the elbow every frame
     this.nade = mesh([ball(2.6, 0, 0, 0, '#4d5d33'), cyl(1, 1.2, 1.6, 0, 2.8, 0, L, 8), box(1, 3.6, 1.1, 1.5, 1.7, 0, L, 0, 0.35)], this.root); this.nade.scale.setScalar(0.72); this.nade.visible = false; this.tossT = 1;
     this.fireMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(3, 0), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.root.add(this.fireMesh);
     const shell = new THREE.BoxGeometry(1.6, 0.7, 0.7), sm = new THREE.MeshLambertMaterial({ color: BRASS }); this.shells = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(shell, sm); m.visible = false; this.scene.add(m); return { m, life: 0, v: new THREE.Vector3() }; }); this.shellAt = 0;
     this.gun = 0; this.draw = 0; this.kick = 0; this.lit = 0; this.since = 9; this.ads = this.run = this.busy = this.bob = this.swing = this.sway = this.spinV = this.float = 0; this.re = null; this.sound = () => {};
   }
+  dress(color) { this.cloth.color.set(color).lerp(new THREE.Color('#3c3d38'), 0.55); } // sleeves in your own colour, like the others see you
   muzzle() { const k = this.ads; return new THREE.Vector3(mix(7.5, 0, k), mix(-7, -GUNS[this.gun].sight * 0.8, k), -14 - GUNS[this.gun].m * 0.8); } // in camera space
   fire(gun) { this.gun = gun; this.kick = 1; this.lit = 0.04; this.since = 0; this.spinV = 40; if (gun !== 2) this.eject(); }
   toss() { this.tossT = 0; }
@@ -98,7 +71,7 @@ export class GunView {
     this.tossT = Math.min(1, this.tossT + dt / 0.5); const u = this.tossT, throwing = u < 1; // left hand comes up with a grenade and flings it
     if (throwing) { const back = pulse(u, 0, 0.22, 0.24, 0.42), fling = pulse(u, 0.24, 0.42, 0.6, 1); goto([-6, 3, -13], back); goto([24, 7, -9], fling); }
     this.nade.visible = throwing && u < 0.4; this.nade.position.set(hand[0] + 1, hand[1] + 3, hand[2]);
-    this.left.position.set(...hand); const A = new THREE.Vector3(hand[0] - 1.5, hand[1] - 0.5, hand[2] - 0.8), E = new THREE.Vector3(-9, -23, -15), dir = E.clone().sub(A);
+    this.left.position.set(...hand); this.left.scale.z = d.slim && !this.re ? d.slim : 1; const A = new THREE.Vector3(hand[0] - 1.5, hand[1] - 0.5, hand[2] - 0.8), E = new THREE.Vector3(-9, -23, -15), dir = E.clone().sub(A);
     this.arm.position.copy(A).addScaledVector(dir, 0.5); this.arm.scale.x = dir.length(); this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir.normalize());
 
     // ---- pose ----

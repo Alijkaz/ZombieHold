@@ -71,6 +71,24 @@ export class Shape {
     for (const [name, i, o] of [['a', 0, 1], ['b', rings.length - 1, rings.length - 2]]) if (cap.includes(name)) { const c = at(rings[i].k || rings[i].c || rings[o].c, 0), m = mid(i); for (let j = 0; j < n; j++) this.tri(m, pts[i][j], pts[i][(j + 1) % n], c, c, c, mid(o)); }
     return pts;
   }
+  // A side view [x, y] cut out of a slab w thick, middle at z, with bevelled edges in a lighter, worn colour
+  plate(pts, w, color, { z = 0, bevel = 0.25, edge = lit(color, 1.5) } = {}) {
+    const N = pts.length, area = pts.reduce((t, p, i) => { const q = pts[(i + 1) % N]; return t + p[0] * q[1] - q[0] * p[1]; }, 0); if (area < 0) pts = [...pts].reverse();
+    const left = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(p[1] - q[1]) / l, (q[0] - p[0]) / l]; }, h = w / 2, b = Math.min(bevel, h);
+    const small = pts.map((p, i) => { const m = left(pts[(i + N - 1) % N], p), n = left(p, pts[(i + 1) % N]), k = b / Math.max(0.35, 1 + m[0] * n[0] + m[1] * n[1]); return [p[0] + (m[0] + n[0]) * k, p[1] + (m[1] + n[1]) * k]; });
+    const at = (p, d) => [p[0], p[1], z + d], one = this.dim();
+    for (let [i, j, k] of THREE.ShapeUtils.triangulateShape(small.map((p) => new THREE.Vector2(...p)), [])) {
+      const [A, B, C] = [small[i], small[j], small[k]]; if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0) [j, k] = [k, j];
+      this.tri(at(small[i], h), at(small[j], h), at(small[k], h), color, color, color, undefined, one); this.tri(at(small[i], -h), at(small[k], -h), at(small[j], -h), color, color, color, undefined, one);
+    }
+    for (let i = 0; i < N; i++) { const j = (i + 1) % N, p = pts[i], q = pts[j], P = small[i], Q = small[j]; this.quad(at(p, b - h), at(q, b - h), at(q, h - b), at(p, h - b), color); this.quad(at(p, h - b), at(q, h - b), at(Q, h), at(P, h), edge); this.quad(at(P, -h), at(Q, -h), at(q, b - h), at(p, b - h), edge); }
+  }
+  // Turned on a lathe along x: steps = [x, radius, colour]. hole = radius of the bore at the far end
+  rod(steps, y = 0, z = 0, n = 10, hole = 0) {
+    const r = steps.map(([x, a, c], i) => ({ x, y, z, a: Math.max(a, 0.01), b: Math.max(a, 0.01), c: c || steps.slice(0, i).reverse().find((q) => q[2])?.[2] || steps[0][2] })), l = r[r.length - 1];
+    for (let i = 1; i < r.length; i++) if (r[i].x <= r[i - 1].x) r[i].x = r[i - 1].x + 0.02;
+    if (hole) r.push({ ...l, x: l.x + 0.03, a: hole, b: hole, k: '#050505' }); this.loft(r, n, { axis: 'x', cap: 'ab' });
+  }
   // a bent tube through points [x, y, z, radius]; colour goes from c to e. Radius 0 at the end makes a tip
   tube(points, n, c, e = c, cap = '') {
     let U; const N = points.length, rings = points.map((p, i) => {

@@ -1,7 +1,7 @@
 // The old wagon everyone protects. The same model stands on the map and stars in the film between two levels. Nose towards +x, 120 x 40 on the map.
 import * as THREE from '../lib/three.min.js';
 import { box, cyl, model, solidMat } from './models.js';
-import * as Art from './art.js';
+import { playerModel } from './people.js';
 const PAINT = '#5f7f7c', FADED = '#728f88', RUST = '#7a4224', RUST2 = '#94552c', DARK = '#1c1f20', SEAT = '#5b3d2a';
 const at = (g, x, y, z, color, ry = 0, rz = 0) => ({ g, x, y, z, color, ry, rz });
 const round = (r, w, n = 14) => new THREE.CylinderGeometry(r, r, w, n).rotateX(Math.PI / 2); // a disc standing up, axle along z
@@ -67,7 +67,7 @@ export function makeCar() {
     },
     seat(colors) { // who's in the car
       const key = colors.join(); if (key === this.key) return; this.key = key; for (const m of crew.children) m.geometry.dispose(); crew.clear();
-      colors.slice(0, 8).forEach((c, i) => { const [x, z, up] = seats[i]; const k = up ? 0.95 : 0.72; put(Art.playerModel(c), x, (up ? 51 : 24) - 16 * k, z, crew).scale.setScalar(k); });
+      colors.slice(0, 8).forEach((c, i) => { const [x, z, up] = seats[i]; const k = up ? 0.95 : 0.72; put(playerModel(c), x, (up ? 51 : 24) - 16 * k, z, crew).scale.setScalar(k); });
     },
     // idle = engine on, open = bonnet up
     update(dt, now, idle, open) {

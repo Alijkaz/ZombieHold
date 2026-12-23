@@ -2,7 +2,9 @@
 // Map (x, y) in px becomes world (x, height, z = y). Everything is built from boxes and cylinders, merged into
 // one vertex-coloured mesh per model and drawn with instancing, so hundreds of zombies stay cheap.
 import * as THREE from '../lib/three.min.js';
-import { GunView, gunGeometry } from './gun.js';
+import { GunView } from './gun.js';
+import { gunGeometry, heldGun, gunMat } from './guns.js';
+import { COLORS, playerModel, playerLeg, keeperBody, keeperHead, stallModel } from './people.js';
 import { makeCar, Smoke } from './car.js';
 import { buildLand, dropLand, Rain, THEMES } from './land.js';
 import { Drive } from './drive.js';
@@ -10,20 +12,10 @@ import { box, cyl, ball, model, solidMat } from './models.js';
 import * as Art from './art.js';
 const S = window.S, { T, W, H, CORE, PLAYER, BUILDS, ZOMBIES } = S;
 const MIX = (a, n) => a[0] + (a[1] - a[0]) * n;
-const COLORS = ['#4fc3ff', '#ffb52e', '#ff7ac8', '#9dff6a', '#c69bff', '#ff8552', '#5affd6', '#fff27a'];
 const MAX_Z = 260;
 
 // ---------- models ----------
 // all models face +x and stand on y = 0
-function gunModel(i) {
-  const k = '#1b1e20', L = [12, 16, 24, 28, 28][i];
-  const p = [box(L, 4, 3, 10 + L / 2, 26, 8, k), box(4, 7, 3, 12, 22, 8, '#3a3330')];
-  if (i === 1) p.push(box(3, 9, 3, 19, 21, 8, k));
-  if (i === 2) p.push(box(9, 3, 4, 26, 24, 8, '#7a4b2a'));
-  if (i === 3) p.push(box(4, 9, 3, 21, 21, 8, k), box(8, 3, 2, 18, 30, 8, k));
-  if (i === 4) p.push(box(16, 9, 9, 16, 24, 8, '#4a5258'), cyl(4, 4, 24, 34, 25, 8, k, 6, Math.PI / 2));
-  return model(p);
-}
 const wallModel = () => { // sandbags with spikes: low enough to vault
   const p = []; for (let i = 0; i < 3; i++) p.push(box(12, 9, 34 - (i % 2) * 3, -12 + i * 12, 5, 0, i % 2 ? '#a08a5e' : '#8f7a50'));
   p.push(box(12, 8, 30, -6, 13, 0, '#ab9566'), box(12, 8, 30, 6, 13, 0, '#99855a'));
@@ -34,21 +26,8 @@ const baseModel = () => model([box(38, 6, 38, 0, 3, 0, '#3a4045'), box(28, 12, 2
 const gunHead = () => model([box(22, 14, 20, -1, 31, 0, '#7f98a6'), box(8, 10, 24, -8, 30, 0, '#4f6470'), box(22, 4, 4, 20, 32, -5, '#15181a'), box(22, 4, 4, 20, 32, 5, '#15181a'), box(4, 3, 8, 7, 39, 0, '#ff5a3a')]);
 const cannonHead = () => model([box(24, 17, 24, -3, 32, 0, '#b5703a'), box(8, 12, 28, -8, 31, 0, '#7d4a25'), cyl(6, 7, 30, 21, 34, 0, '#1b1e20', 10, Math.PI / 2), cyl(8, 8, 6, 36, 34, 0, '#1b1e20', 10, Math.PI / 2)]);
 
-// the shop, front towards +z
-const stallModel = () => {
-  const p = [box(76, 22, 12, 0, 11, 12, '#6b4526'), box(80, 3, 16, 0, 23.5, 12, '#96683c'), box(76, 56, 3, 0, 28, -18, '#5a3b22'), box(70, 2, 7, 0, 22, -13, '#96683c')];
-  for (const x of [-37, 37]) for (const z of [-17, 17]) p.push(box(3, 74, 3, x, 37, z, '#4a3320'));
-  for (let i = 0; i < 8; i++) { const c = i % 2 ? '#efe6d2' : '#c23b2a', x = -36.75 + i * 10.5; p.push(box(10.5, 3, 46, x, 75, 1, c), box(10.5, 8, 1.5, x, 70, 24, c)); }
-  p.push(box(12, 8, 9, -29, 29, 12, '#4d5d33'), box(10, 6, 8, -29, 36, 12, '#5d6d3f'), box(9, 6, 8, 29, 28, 12, '#8f7a50'), box(12, 9, 6, 28, 27.5, -13, '#4d5d33'), box(10, 7, 6, -28, 26.5, -13, '#7d98a6'));
-  return model(p);
-};
-const keeperModel = () => model([
-  box(11, 19, 17, 0, 25, 0, '#3f5a6b'), box(1.5, 20, 13, 6, 22, 0, '#d8c9a0'), box(9, 17, 12, 0, 8, 0, '#2f2a26'), ball(7, 0, 41, 0, '#d9a47c'), box(4, 4, 9, 6, 37.5, 0, '#8d8a84'),
-  cyl(11, 11, 1.5, 0, 45, 0, '#4a3320', 14), cyl(6, 7, 7, 0, 49, 0, '#5a3f28', 12), box(12, 5, 5, 6, 27, 10, '#3f5a6b', 0, -0.25), box(12, 5, 5, 6, 27, -10, '#3f5a6b', 0, -0.25), box(4, 5, 5, 13, 25, 10, '#d9a47c'), box(4, 5, 5, 13, 25, -10, '#d9a47c'),
-]);
-
 const mat = new THREE.Matrix4(), rootM = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), eu = new THREE.Euler(), col = new THREE.Color();
-const legGeo = Art.playerLeg();
+const legGeo = playerLeg();
 const s_now = () => performance.now() / 1000;
 const nadeModel = model([ball(3.4, 0, 0, 0, '#4d5d33'), cyl(1.3, 1.5, 2, 0, 3.6, 0, '#8a9296', 8), box(1.2, 4.5, 1.4, 1.9, 2.2, 0, '#8a9296', 0, 0.35), box(7.2, 0.7, 7.2, 0, 0, 0, '#3c4928')]);
 const XAXIS = new THREE.Vector3(1, 0, 0);
@@ -125,10 +104,11 @@ export class View {
     const gm = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.6 });
     this.ghosts = { wall: [this.add(this.bm.wall.geometry, gm, false)], gun: [this.add(this.bm.base.geometry, gm, false), this.add(this.bm.gun.geometry, gm, false)], cannon: [this.add(this.bm.base.geometry, gm, false), this.add(this.bm.cannon.geometry, gm, false)] };
     this.nadeM = this.inst(nadeModel, 60); this.blinkM = this.inst(new THREE.IcosahedronGeometry(1, 1), 60, glowMat('#ff3b28', 0.9), false);
-    this.guns = S.GUNS.map((_, i) => gunModel(i)); this.players = new Map(); this.zs = new Map();
+    this.guns = S.GUNS.map((_, i) => heldGun(i)); this.players = new Map(); this.zs = new Map();
     this.shop = new THREE.Group(); this.shop.visible = false; this.shopUp = 0; this.scene.add(this.shop);
     const part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; this.shop.add(m); return m; };
-    part(stallModel()); this.keeper = part(keeperModel()); this.keeper.position.z = -4; part(this.guns[3]).position.set(-24, 17, -23); part(this.guns[2]).position.set(-22, 28, -23);
+    part(stallModel()); this.keeper = new THREE.Group(); this.keeper.position.z = -4; this.shop.add(this.keeper); this.keeper.add(part(keeperBody())); this.keeperHead = part(keeperHead()); this.keeper.add(this.keeperHead);
+    for (const [i, x, y] of [[3, -21, 46], [2, -21, 34]]) { const m = part(gunGeometry(i)); m.material = gunMat; m.scale.setScalar(0.62); m.position.set(x, y, -14.4); }
     this.staff = 0; const sc = document.createElement('canvas'); sc.width = 384; sc.height = 144; const g = sc.getContext('2d'); g.fillStyle = '#8f1d14'; g.fillRect(0, 0, 384, 144); g.strokeStyle = '#f3ead6'; g.lineWidth = 8; g.strokeRect(12, 12, 360, 120); g.fillStyle = '#f3ead6'; g.font = '900 78px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('CLOSED', 192, 76, 330);
     const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8; const face = new THREE.MeshLambertMaterial({ map: st, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0.35 }), edge = new THREE.MeshLambertMaterial({ color: '#5a130d' }); // glows a little: waves are dark
     this.closed = new THREE.Group(); this.closed.position.set(0, 48, 21); this.closed.rotation.z = -0.05; const board = new THREE.Mesh(new THREE.BoxGeometry(48, 18, 1.5), [edge, edge, edge, edge, face, face]); board.castShadow = true; this.closed.add(board, new THREE.Mesh(model([box(0.8, 17, 0.8, -20, 17, 0, '#cbb98f'), box(0.8, 17, 0.8, 20, 17, 0, '#cbb98f')]), solidMat)); this.shop.add(this.closed);
@@ -139,7 +119,7 @@ export class View {
     if (this.shopUp === 0) this.shopAt = shop; const at = this.shopAt, here = !!shop && shop === at; this.shopUp = Math.max(0, Math.min(1, this.shopUp + (here ? dt : -dt) * 2.5)); const up = this.shopUp; this.shop.visible = up > 0; this.shopTag.visible = up > 0 && open; if (!up) return;
     this.staff = Math.max(0, Math.min(1, this.staff + (open ? dt : -dt) * 2.5)); this.keeper.visible = this.staff > 0; this.closed.visible = !open;
     this.shop.position.set(at.x, 0, at.y); this.shop.rotation.y = Math.PI / 2 - at.face; this.shop.scale.setScalar(Math.max(0.01, 1 - (1 - up) ** 3));
-    const turn = Math.atan2(y - at.y, x - at.x) - at.face, side = Math.atan2(Math.sin(turn), Math.cos(turn)); this.keeper.rotation.y = -Math.PI / 2 - Math.max(-0.9, Math.min(0.9, side)); this.keeper.position.y = Math.sin(now / 600) * 0.6 - 52 * (1 - this.staff) ** 2; // ducks behind the counter
+    const turn = Math.atan2(y - at.y, x - at.x) - at.face, side = Math.atan2(Math.sin(turn), Math.cos(turn)); const lean = Math.max(-0.25, Math.min(0.25, side)); this.keeper.rotation.y = -Math.PI / 2 - lean; this.keeperHead.rotation.set(0, lean - Math.max(-1.1, Math.min(1.1, side)), Math.sin(now / 900) * 0.03 - 0.04, 'YXZ'); this.keeper.position.y = Math.sin(now / 600) * 0.6 - 52 * (1 - this.staff) ** 2; // ducks behind the counter
     const away = Math.hypot(x - at.x, y - at.y), k = Math.max(0.45, Math.min(2.5, away / 330)) * up; this.shopTag.material.opacity = Math.max(0, Math.min(1, (away - 170) / 80)); // no need for the sign when you stand in front of it
     this.shopTag.scale.set(80 * k, 30 * k, 1); this.shopTag.position.set(at.x, 84 + 14 * k, at.y);
   }
@@ -148,7 +128,7 @@ export class View {
     for (const p of this.players.values()) this.dropPlayer(p); this.players.clear(); this.zs.clear();
     this.aim = new Map(); this.corpses = []; this.tracers = []; this.booms = []; this.gibs = []; this.blood = []; this.bloodAt = 0;
   }
-  dropPlayer(p) { this.scene.remove(p.g); p.label.material.map.dispose(); p.label.material.dispose(); p.body.geometry.dispose(); }
+  dropPlayer(p) { this.scene.remove(p.g); p.label.material.map.dispose(); p.label.material.dispose(); p.long.dispose(); p.short.dispose(); }
 
   // ---------- events ----------
   shot(src, x, y, x2, y2, h2, own) {
@@ -156,7 +136,7 @@ export class View {
     let A; // where the tracer starts: my gun's muzzle, a turret barrel, or a teammate's gun
     if (own) { A = this.cam.localToWorld(this.gun.muzzle()); }
     else if (turret) { this.aim.set(id, { a, kick: 1 }); A = new THREE.Vector3(x + c * 28, 32, y + n * 28); }
-    else { if (p) p.kick = 1; A = new THREE.Vector3(x + c * 26 - n * 8, 26 + (p ? p.hop : 0), y + n * 26 + c * 8); }
+    else { if (p) p.kick = 1; A = new THREE.Vector3(x + c * 34 - n * 8, 27 + (p ? p.hop : 0), y + n * 34 + c * 8); }
     const B = new THREE.Vector3(x2, h2, y2); if (A.distanceTo(B) > 20) this.tracers.push({ A, B, life: 0.06 }); if (this.tracers.length > 300) this.tracers.shift();
     if (!own) { this.flash.position.set(A.x, A.y + 8, A.z); this.flash.intensity = 60; }
   }
@@ -275,8 +255,8 @@ export class View {
 
   makePlayer(p) {
     const g = new THREE.Group(), part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    const o = { g, body: part(Art.playerModel(View.color(p.id))), gun: part(this.guns[0]), legs: [part(legGeo), part(legGeo)], x: p.x, y: p.y, walk: 0, hop: 0, kick: 0, fall: 0 };
-    o.legs[0].position.set(0, 16.5, -4.5); o.legs[1].position.set(0, 16.5, 4.5);
+    const o = { g, long: playerModel(View.color(p.id)), short: playerModel(View.color(p.id), true), body: part(legGeo), gun: part(this.guns[0]), legs: [part(legGeo), part(legGeo)], x: p.x, y: p.y, walk: 0, hop: 0, kick: 0, fall: 0 };
+    o.gun.material = gunMat; o.legs[0].position.set(0, 16.5, -4.5); o.legs[1].position.set(0, 16.5, 4.5);
     const c = document.createElement('canvas'); c.width = 256; c.height = 48; const x = c.getContext('2d'); x.font = '700 30px system-ui'; x.textAlign = 'center'; x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = '#fff'; x.strokeText(p.name || '', 128, 34); x.fillText(p.name || '', 128, 34);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; o.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })); o.label.scale.set(112, 21, 1); o.label.position.y = 74; o.label.renderOrder = 12; g.add(o.label);
     if (!this.helpMat) { const hc = document.createElement('canvas'); hc.width = 256; hc.height = 96; const h = hc.getContext('2d'); h.font = '900 78px system-ui'; h.textAlign = 'center'; h.lineWidth = 14; h.lineJoin = 'round'; h.strokeStyle = '#5a0f08'; h.fillStyle = '#ffd84a'; h.strokeText('HELP!', 128, 76); h.fillText('HELP!', 128, 76); const ht = new THREE.CanvasTexture(hc); ht.colorSpace = THREE.SRGBColorSpace; this.helpMat = new THREE.SpriteMaterial({ map: ht, depthTest: false, transparent: true, fog: false }); }
@@ -289,12 +269,12 @@ export class View {
     const seen = new Set();
     for (const p of players) {
       const o = this.players.get(p.id) || this.makePlayer(p); seen.add(p.id);
-      if (p.me) { o.g.visible = false; continue; }
+      if (p.me) { if (this.myLook !== p.id) { this.myLook = p.id; this.gun.dress(View.color(p.id)); } o.g.visible = false; continue; }
       const moved = Math.hypot(p.x - o.x, p.y - o.y), dir = Math.atan2(p.y - o.y, p.x - o.x); o.x = p.x; o.y = p.y; if (moved > 0.3 && moved < 60) { o.walk += moved * 0.085; o.go = 1; } else o.go = Math.max(0, (o.go || 0) - dt * 8);
       const air = p.z > 1 && p.z !== PLAYER.step && !p.dead; o.hop = p.dead ? 0 : p.z; if (air) o.go = 0; o.tuck = (o.tuck || 0) + ((air ? 1 : 0) - (o.tuck || 0)) * Math.min(1, dt * 14);
       o.fall += ((p.dead ? 1 : 0) - o.fall) * Math.min(1, dt * 9); o.kick = Math.max(0, o.kick - dt * 12);
       o.g.position.set(p.x, o.hop + o.fall * 7 + Math.abs(Math.sin(o.walk)) * 1.5 * o.go, p.y); o.g.rotation.set(0, -p.a, o.fall * 1.5, 'YXZ'); o.low = (o.low || 0) + ((p.low ? 1 : 0) - (o.low || 0)) * Math.min(1, dt * 12); o.g.scale.y = 1 - o.low * 0.35;
-      o.gun.geometry = this.guns[p.gun]; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
+      o.gun.geometry = this.guns[p.gun]; o.body.geometry = p.gun === 0 ? o.short : o.long; o.re = (o.re || 0) + ((p.reloading ? 1 : 0) - (o.re || 0)) * Math.min(1, dt * 10); const rz = -o.re * (0.75 + Math.sin(s_now() * 9) * 0.12); o.gun.rotation.z = rz; // reloading: muzzle down, hands busy
       o.gun.position.set(12 - (12 * Math.cos(rz) - 24 * Math.sin(rz)) - o.kick * 4, 24 - (12 * Math.sin(rz) + 24 * Math.cos(rz)), 0);
       const sw = Math.sin(o.walk) * 0.7 * o.go, back = Math.cos(dir - p.a) < -0.2 ? -1 : 1; o.legs[0].rotation.z = sw * back + o.tuck * 0.7; o.legs[1].rotation.z = -sw * back - o.tuck * 0.5;
       o.help = Math.max(0, (o.help || 0) - dt); o.helpTag.visible = o.help > 0; const hk = Math.max(0.35, Math.hypot(p.x - this.cam.position.x, p.y - this.cam.position.z) / 330) * (1 + Math.max(0, o.help - 2.7) * 2 + Math.sin(o.help * 14) * 0.05); if (o.help > 0) { o.helpTag.scale.set(80 * hk, (30 * hk) / o.g.scale.y, 1); if (p.dead) o.helpTag.position.set(30, 0, 0); else o.helpTag.position.set(0, (62 + 34 * hk) / o.g.scale.y, 0); } // grows with distance: readable from anywhere

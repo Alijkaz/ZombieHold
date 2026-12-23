@@ -24,10 +24,12 @@ Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minut
 - `js/voice.js`, `js/mic.js`: proximity voice chat, relayed by the server. Browsers only allow the microphone on `https://` or `localhost`; over plain `http` you can hear but not talk
 - `js/sound.js`: audio engine; the recordings are in `sounds/` (CC0, see `sounds/CREDITS.md`)
 - `js/hud.js`: HUD icons, the build wheel, compass (font: Barlow Condensed, OFL, in `fonts/`)
+- `js/guns.js`: models of the guns and your hands
 - `js/gun.js`: the gun in your hands and its animations
 - `js/view.js`: the 3D scene (Three.js, bundled in `lib/`)
 - `js/land.js`: turns a level into ground, walls and trees, with its light and weather
-- `js/art.js`: models of people, zombies, trees and buildings
+- `js/people.js`: models of the players (each colour is a different character), the shopkeeper and the stall
+- `js/art.js`: models of zombies, trees and buildings
 - `js/car.js`: the car, and smoke
 - `js/drive.js`, `js/story.js`: the film between levels, and the words of the story
 - `icons/`: the game's icon. `icon.svg` is the source; the PNGs are the same picture with square corners

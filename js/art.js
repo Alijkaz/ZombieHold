@@ -1,4 +1,4 @@
-// What things look like: people, zombies, trees, buildings. Only shapes and colours, no game logic.
+// What things look like: zombies, trees, buildings (people are in people.js). Only shapes and colours, no game logic.
 // Creatures return a finished geometry, facing +x and standing on y = 0. Scenery returns a list of parts (see models.js) which
 // the map merges into one mesh: x, z = where it stands, k = size, rnd = random numbers 0..1 (always the same ones, so every player sees the same map).
 import { model, Shape, seeded, hex, lit, mix } from './models.js';
@@ -10,44 +10,6 @@ const EYE = [2.6, 0.22, 0.08]; // brighter than white: glows in the dark
 // a finger, claw, spike or strand from one point to another, thick at the start
 const spike = (s, a, b, r, c, e = c, n = 3) => s.tube([[...a, r], [...b, 0]], n, c, e);
 const finger = (s, x, y, z, len, curl, r, c, e = c) => s.tube([[x, y, z, r], [x + len * 0.55, y - curl * 0.25, z, r * 0.8], [x + len, y - curl, z, 0]], 3, c, e);
-
-// ---------- people ----------
-export const playerModel = (c) => {
-  const s = new Shape(seeded(5), 0.05), cloth = mix(c, '#3c3d38', 0.5), dark = lit(cloth, 0.62), vest = '#3d4234', strap = '#262821', skin = '#c98f66', glove = '#23211e', pants = '#39404d';
-  // trunk: trousers, belt, jacket
-  s.loft([{ y: 14.5, a: 4, b: 6, c: pants }, { y: 18.5, x: 0.2, a: 4.5, b: 6.3, c: pants }], 8, { cap: 'a' });
-  s.loft([{ y: 17, a: 5, b: 7, c: dark, e: cloth }, { y: 21, x: 0.2, a: 4.7, b: 6.7, c: cloth }, { y: 27, x: 0.5, a: 5.2, b: 8, c: cloth }, { y: 32, x: 0.3, a: 4.7, b: 8.6, c: cloth }, { y: 35, a: 3.2, b: 4.6, c: dark }, { y: 36.6, x: 0.3, a: 3, b: 3.4, c: dark }], 8, { cap: 'b' });
-  s.loft([{ y: 17.2, a: 5.5, b: 7.4, c: strap }, { y: 19.2, a: 5.5, b: 7.4, c: strap }], 8); s.box(1, 2.2, 3, 5.4, 18.2, 0, '#8c8565');
-  for (const [z, w] of [[-6.6, 3], [6.8, 3.4]]) s.box(4, 4.4, w, 1.5, 16.6, z, vest, { top: 1.1 }); s.box(3, 5, 4.6, -4.6, 17.5, 3, vest);
-  // armour vest with pouches
-  s.loft([{ y: 20.5, x: 0.4, a: 6, b: 7.2, c: lit(vest, 0.8), e: vest }, { y: 27, x: 0.7, a: 6.4, b: 7.9, c: vest }, { y: 31.5, x: 0.6, a: 5.8, b: 7, c: vest, k: vest }], 8, { cap: 'b' });
-  for (const z of [-5, 5]) s.box(8.6, 1.5, 2.6, 0.2, 33, z, vest, { rot: [z > 0 ? 0.25 : -0.25, 0, 0] });
-  for (const z of [-3.8, 0, 3.8]) { s.box(2.2, 5.2, 3.2, 6.6, 23.3, z, lit(vest, 1.18), { top: 0.92, skip: '-x' }); s.box(2.4, 1.6, 3.3, 6.8, 25.6, z, strap, { skip: '-x' }); }
-  s.box(1.4, 3.6, 5, 6.6, 29.4, 0, lit(vest, 1.3), { skip: '-x' }); s.box(1.8, 5, 1.8, 6.2, 30, -5.2, '#1b1d1a'); spike(s, [6.2, 32, -5.2], [5.6, 38.5, -5.8], 0.35, '#111'); // name patch, radio
-  // backpack with a bedroll
-  s.box(5.6, 12.5, 11.5, -7, 26.4, 0, '#4d4b36', { top: [0.75, 0.86], skip: '+x' }); s.box(2.6, 6, 8, -10.2, 23.4, 0, '#434231', { top: 0.85 }); s.box(6, 2.2, 11.6, -7, 32, 0, '#3a3a2b', { top: 0.9 });
-  s.loft([{ z: -7.6, x: -7, y: 34.6, a: 2.3, b: 2.3, c: '#6d5b3c' }, { z: 7.6, x: -7, y: 34.6, a: 2.3, b: 2.3, c: '#6d5b3c', k: '#4e4029' }], 7, { axis: 'z', cap: 'ab' }); for (const z of [-4.4, 4.4]) s.box(5.1, 5.1, 1, -7, 34.6, z, strap);
-  for (const z of [-3.2, 3.2]) s.box(0.8, 11, 1.4, -10.6, 27, z, strap, { rot: [0, 0, -0.12] });
-  // head: neck scarf, face, goggles, helmet
-  s.loft([{ y: 34, x: 0.3, a: 4.3, b: 4.6, c: lit(c, 0.55), e: lit(c, 0.7) }, { y: 36.8, x: 1, a: 4.4, b: 4.4, c: lit(c, 0.7) }, { y: 38, x: 0.8, a: 2.8, b: 3, c: lit(c, 0.5) }], 7, { cap: 'b' }); s.box(1, 6, 3.4, 5.2, 32.4, 1.6, lit(c, 0.62), { rot: [0.15, 0, 0.12], top: 1.2 });
-  s.loft([{ y: 36.4, x: 1.7, a: 2.9, b: 2.7, c: lit(skin, 0.8), e: skin }, { y: 38.4, x: 1.5, a: 4, b: 3.7, c: skin }, { y: 41.5, x: 0.9, a: 4.7, b: 4.3, c: skin }, { y: 44, x: 0.5, a: 4.7, b: 4.3, c: skin }], 8, { cap: 'a' });
-  s.box(1.8, 2.4, 1.5, 5.7, 39.9, 0, lit(skin, 1.08), { rot: [0, 0, 0.15], top: 0.6 }); s.box(0.5, 0.6, 2.6, 5.3, 38, 0, '#7a4a3a'); s.box(2.6, 1.6, 6, 3.6, 37, 0, '#4a3324', { top: 0.9 }); // nose, mouth, stubble
-  s.box(1.6, 2.7, 7.2, 5, 42.4, 0, '#161918', { top: 0.95 }); for (const z of [-1.8, 1.8]) s.box(0.5, 1.7, 2.7, 5.8, 42.4, z, [0.35, 0.5, 0.52]); s.loft([{ y: 41.7, x: 0.4, a: 5.2, b: 4.7, c: strap }, { y: 43, x: 0.4, a: 5.2, b: 4.7, c: strap }], 8);
-  s.loft([{ y: 42.6, x: -0.4, a: 5.6, b: 5.5, c: (j) => (j === 0 || j === 7 ? 0 : lit(cloth, 0.7)), e: cloth, w: (j) => (j > 2 && j < 6 ? -1.6 : 0) }, { y: 44, x: 0.1, a: 5.9, b: 5.5, c: cloth, e: lit(cloth, 1.1) }, { y: 46.6, x: 0, a: 5, b: 4.7, c: lit(cloth, 1.1), e: lit(cloth, 1.2) }, { y: 48.3, x: -0.2, a: 2.8, b: 2.7, c: lit(cloth, 1.2) }], 8, { cap: 'b' });
-  s.box(2, 0.7, 7, 6, 44.3, 0, dark, { rot: [0, 0, -0.22] }); s.box(1.4, 2, 2.2, 5.4, 46, 0, strap, { rot: [0, 0, 0.3] }); for (const z of [-4.9, 4.9]) { s.box(3, 3.6, 1.6, 0.4, 41.4, z, '#1e201d', { top: 0.85 }); s.box(0.9, 4.6, 0.5, 2.6, 39.2, z * 0.8, strap, { rot: [0, 0, 0.5] }); }
-  // arms, both hands on the gun
-  const sleeve = (a, b, e) => { s.tube([[...a, 2.9], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 2.9], [...b, 2.5]], 7, cloth, dark, 'ab'); s.tube([[...b, 2.6], [(b[0] + e[0]) / 2, (b[1] + e[1]) / 2, (b[2] + e[2]) / 2, 2.4], [...e, 1.8]], 7, dark, cloth, 'ab'); s.blob(...b, 2.9, 2.6, 2.7, '#2b2d28', { detail: 0, rough: 0.05 }); s.blob(a[0], a[1] + 0.6, a[2] * 0.98, 3.8, 3.4, 3.3, vest, { detail: 0, rough: 0.05 }); };
-  sleeve([0.6, 31, 8.8], [4, 23.4, 11.8], [10.4, 23.2, 8.8]); sleeve([0.6, 31, -8.8], [8.4, 24.2, -7.2], [16.6, 23.6, 4.6]);
-  s.box(4.4, 3.6, 3.8, 12, 23.4, 8.1, glove, { top: 0.9 }); s.box(3, 1.2, 1.2, 14.6, 24, 9.7, glove); s.box(4.6, 3, 4.4, 18.4, 23.7, 7.2, glove, { rot: [0, -0.4, 0], top: 0.85 }); s.box(3.4, 2.2, 1, 19, 25.6, 9.8, glove); s.box(2, 2.4, 1.1, 18, 25.6, 5.8, glove);
-  s.shade((x, y) => 0.72 + 0.28 * clamp((y - 14) / 14)); return model([s.part()]);
-};
-export const playerLeg = () => { // hangs from the hip at y = 0
-  const s = new Shape(seeded(6), 0.05), p = '#39404d', d = '#2c323d', boot = '#241f1b';
-  s.loft([{ y: 1.4, a: 3.8, b: 3.4, c: p }, { y: -3, x: 0.2, a: 3.9, b: 3.5, c: p, e: d }, { y: -7.4, x: 0.5, a: 2.9, b: 2.8, c: d, e: p }, { y: -10, x: -0.1, a: 3, b: 2.9, c: p, e: d }, { y: -12.4, x: 0, a: 3.2, b: 3, c: d }], 7, { cap: 'a' });
-  s.box(1.8, 3.6, 4.2, 2.9, -7.4, 0, '#262822', { top: 0.85, rot: [0, 0, 0.05] }); s.box(4, 4, 1.6, 0, -3.6, 3.3, lit(p, 0.85)); // knee pad, pocket
-  s.loft([{ y: -11.2, x: 0, a: 2.8, b: 2.6, c: boot }, { y: -14, x: 0.2, a: 3, b: 2.7, c: boot }], 7, { cap: 'a' }); s.box(8.6, 2.8, 5.2, 1.8, -14.6, 0, boot, { top: [0.72, 0.82] }); s.box(9, 1, 5.6, 1.8, -16, 0, '#0f0d0c'); for (const y of [-12.2, -13.4]) s.box(0.7, 0.5, 2.6, 2.9 - y * 0.02, y, 0, '#6a6050');
-  return model([s.part()]);
-};
 
 // ---------- zombies, t = type: 0 walker, 1 runner, 2 brute, 3 bloater ----------
 export const ZSKIN = ['#8aa85c', '#c0a548', '#7d93a6', '#a3b53c'];
