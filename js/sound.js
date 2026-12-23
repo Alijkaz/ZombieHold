@@ -16,9 +16,10 @@ const T = {
   help: { f: ['help'], v: 1, echo: 0.35, far: 6, vary: 0.02 }, hurt: { f: ['hurt1', 'hurt2', 'hurt3'], v: 0.55, vary: 0.05, gap: 300 }, down: { f: ['down'], v: 0.75, far: 2 },
   road: { f: ['road1', 'road2', 'road3', 'road4', 'road5', 'road6'], v: 0.55, vary: 0.08 }, grass: { f: ['grass1', 'grass2', 'grass3', 'grass4'], v: 0.42, vary: 0.08 }, land: { f: ['land'], v: 0.45, vary: 0.06 },
   hammer: { f: ['hammer'], v: 0.6 }, metal: { f: ['metal'], v: 0.55, vary: 0.05 }, wood: { f: ['wood1', 'wood2'], v: 0.55, vary: 0.12, gap: 90 }, core: { f: ['metal'], v: 0.6, r: 0.6, vary: 0.08, gap: 110, echo: 0.2, far: 3 },
+  bang: { f: ['cannon'], v: 0.8, r: 1.25, echo: 0.4 }, crash: { f: ['fall1', 'fall2'], v: 1.1, r: 0.8, gap: 90 }, dry: { f: ['shell'], v: 0.8, r: 1.7, gap: 180 },
   cash: { f: ['cash'], v: 0.4, vary: 0 }, siren: { f: ['siren'], v: 0.3, vary: 0, echo: 0.3 },
 };
-const LOOPS = { hum: 4.2, night: 9.1 }; // loop length in seconds; the files hold it twice
+const LOOPS = { night: 9.1 }; // loop length in seconds; the files hold it twice
 
 export class Sound {
   constructor() { this.ac = null; this.buf = {}; this.last = {}; this.live = 0; this.muted = false; this.volume = 0.8; this.step = 0; this.beat = 0; this.nextGroan = 0; }
@@ -50,8 +51,14 @@ export class Sound {
   ambience() {
     const c = this.ac, loop = (f, node) => { const o = this.buf[f]; if (!o) return; const s = c.createBufferSource(); s.buffer = o.b; s.loop = true; s.loopStart = 0.2; s.loopEnd = 0.2 + LOOPS[f]; s.connect(node); s.start(0, 0.2); };
     this.nightG = c.createGain(); this.nightG.gain.value = 0.05; this.nightG.connect(this.squash); loop('night', this.nightG);
-    this.humG = c.createGain(); this.humG.gain.value = 0.08; this.humP = this.panner(1.2); this.humG.connect(this.humP).connect(this.squash); loop('hum', this.humG);
+// the car's engine: two rough tones and some rattle, higher and louder as it revs
+    const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const hiss = (type, freq, node) => { const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.value = freq; s.connect(f).connect(node); s.start(); return f; };
+    this.engG = c.createGain(); this.engG.gain.value = 0; this.engF = c.createBiquadFilter(); this.engF.type = 'lowpass'; this.engF.connect(this.engG).connect(this.squash); this.engO = [['sawtooth', 1], ['square', 0.502]].map(([type, k]) => { const o = c.createOscillator(); o.type = type; o.connect(this.engF); o.start(); return [o, k]; }); hiss('lowpass', 160, this.engG);
+    this.rainG = c.createGain(); this.rainG.gain.value = 0; this.rainG.connect(this.squash); hiss('highpass', 2600, this.rainG); hiss('bandpass', 700, this.rainG);
   }
+  engine(v, revs) { if (!this.engG) return; const t = this.ac.currentTime; this.engG.gain.setTargetAtTime(v, t, 0.08); this.engF.frequency.setTargetAtTime(170 + revs * 520, t, 0.08); for (const [o, k] of this.engO) o.frequency.setTargetAtTime((34 + revs * 72) * k, t, 0.07); } // v = volume, revs = 0..1
+  rain(v) { if (this.rainG) this.rainG.gain.setTargetAtTime(v * 0.05, this.ac.currentTime, 0.6); }
   panner(far) { const p = this.ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 70; p.rolloffFactor = 1.4 / far; return p; }
 
   // o: x, y, h (position; leave out for "in my hands"), v, r, delay, key (separate gap counter)
@@ -80,20 +87,20 @@ export class Sound {
     const c = this.ac; this.x = s.x; this.y = s.y; if (!c || c.state !== 'running') return;
     const L = c.listener, set = (k, v) => { if (L[k]) L[k].value = v; }, fx = Math.cos(s.a), fy = Math.sin(s.a);
     if (L.positionX) { set('positionX', s.x); set('positionY', s.eye); set('positionZ', s.y); set('forwardX', fx); set('forwardY', 0); set('forwardZ', fy); set('upX', 0); set('upY', 1); set('upZ', 0); } else { L.setPosition(s.x, s.eye, s.y); L.setOrientation(fx, 0, fy, 0, 1, 0); }
-    if (this.humP) { this.humP.positionX.value = s.core.x; this.humP.positionY.value = 40; this.humP.positionZ.value = s.core.y; this.nightG.gain.setTargetAtTime(s.wave ? 0.09 : 0.05, c.currentTime, 1.5); }
-    if (!me.dead && !me.air) { this.step += me.speed * s.dt; if (this.step > (me.speed > 230 ? 92 : 62)) { this.step = 0; this.foot(s.x, s.y, s.low ? 0.3 : me.speed > 230 ? 1.25 : 0.9, false); } }
+    if (this.nightG) { this.engine(s.running ? 0.22 / (1 + Math.hypot(s.x - s.core.x, s.y - s.core.y) / 130) : 0, 0); this.rain(s.level.theme === 'jungle' ? 1 : 0); this.nightG.gain.setTargetAtTime(s.wave ? 0.09 : 0.05, c.currentTime, 1.5); }
+    if (!me.dead && !me.air) { this.step += me.speed * s.dt; if (this.step > (me.speed > 230 ? 92 : 62)) { this.step = 0; this.foot(s.x, s.y, s.low ? 0.3 : me.speed > 230 ? 1.25 : 0.9, false, s.level); } }
     for (const p of s.players) { // teammates
-      if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !(p.z > 1)) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true); } this.mates.set(p.id, o);
+      if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !(p.z > 1)) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true, s.level); } this.mates.set(p.id, o);
     }
     const now = performance.now();
     if (now > this.nextGroan && s.zombies.length) { // the closer they are, the more you hear them
       const near = s.zombies.filter((z) => Math.hypot(z.x - s.x, z.y - s.y) < 620); this.nextGroan = now + (260 + Math.random() * 900) / (1 + near.length / 25);
-      if (near.length) { const z = near[(Math.random() * near.length) | 0], close = Math.hypot(z.x - s.x, z.y - s.y) < 170; this.play(close && Math.random() < 0.5 ? 'growl' : 'groan', { x: z.x, y: z.y, h: 40, r: [1, 1.22, 0.68][z.type], v: z.type === 2 ? 1.4 : 1 }); }
+      if (near.length) { const z = near[(Math.random() * near.length) | 0], close = Math.hypot(z.x - s.x, z.y - s.y) < 170; this.play(close && Math.random() < 0.5 ? 'growl' : 'groan', { x: z.x, y: z.y, h: 40, r: [1, 1.22, 0.68, 0.82][z.type], v: z.type === 2 ? 1.4 : 1 }); }
     }
     if (me.hp < 35 && !me.dead && !this.muted && now > this.beat) { this.beat = now + 620 + me.hp * 12; this.thump(c.currentTime, 0.7); this.thump(c.currentTime + 0.17, 0.45); } // heartbeat when nearly dead
   }
-  foot(x, y, v, pos) { // tarmac on the roads and around the generator, grass elsewhere
-    const tx = x / 40, ty = y / 40, road = (tx > 28 && tx < 32) || (ty > 18 && ty < 22) || (tx > 23 && tx < 37 && ty > 16 && ty < 24); this.play(road ? 'road' : 'grass', pos ? { x, y, h: 2, v } : { v });
+  foot(x, y, v, pos, level) { // tarmac and planks, or grass
+    if (level) this.level = level; const at = this.level || level; this.play(at && at.hard(x / 40, y / 40) ? 'road' : 'grass', pos ? { x, y, h: 2, v } : { v });
   }
 }
 export const GUN_SOUND = ['pistol', 'smg', 'shotgun', 'rifle', 'minigun'];

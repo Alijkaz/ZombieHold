@@ -18,6 +18,16 @@ export const BUILD_ICONS = {
   fix: path('M7 6h19l7 6-7 3H7zM14 17h7l1 20h-9z'),
   take: path('M20 3l10 11h-6v13h-8V14h-6zM5 24h5v8h20v-8h5v13H5z'),
 };
+export const PART_ICONS = {
+  battery: path('M5 12h4V8h7v4h8V8h7v4h4v22H5zM10 19v3h8v-3zM26 16v3h-3v3h3v3h3v-3h3v-3h-3v-3z', 'fill-rule="evenodd"'),
+  fuel: path('M12 4h13l8 8v24H7V9h5zM15 7v4h9l-3-4z', 'fill-rule="evenodd"') + '<path d="M13 17l14 14M27 17L13 31" stroke="#222923" stroke-width="3"/>',
+  tyres: path('M20 3a17 17 0 1 0 .1 0zM20 11a9 9 0 1 1-.1 0zM20 15a5 5 0 1 0 .1 0z', 'fill-rule="evenodd"'),
+  starter: path('M4 13h20v16H4zM26 16h5v3h7v4h-7v3h-5zM8 8h12v3H8z'),
+  belt: line('M11 11a8 8 0 0 0 0 16c6 0 10 6 17 6a7 7 0 0 0 0-14c-7 0-10-8-17-8z', 4) + path('M11 16a3 3 0 1 0 .1 0zM28 23a3 3 0 1 0 .1 0z'),
+  radiator: path('M5 7h30v4H5zM5 31h30v4H5zM7 12h3v18H7zM12.5 12h3v18h-3zM18.5 12h3v18h-3zM24.5 12h3v18h-3zM30 12h3v18h-3z'),
+  gearbox: line('M9 8v24M20 8v24M31 8v12H9', 4) + path('M9 4a4 4 0 1 0 .1 0zM20 4a4 4 0 1 0 .1 0zM31 4a4 4 0 1 0 .1 0zM9 28a4 4 0 1 0 .1 0zM20 28a4 4 0 1 0 .1 0z'),
+};
+PART_ICONS.wheel = PART_ICONS.tyres; for (const k in PART_ICONS) PART_ICONS[k] = svg(40, 40, PART_ICONS[k]);
 for (const k in BUILD_ICONS) BUILD_ICONS[k] = svg(40, 40, BUILD_ICONS[k]);
 
 // A wheel: open(title, items, current) with items = [{ name, note, info, icon, none }], move(dx, dy) with the mouse, close() returns the index or -1

@@ -5,29 +5,28 @@
   const T = 40, W = 60, H = 40;            // tile size (px), map size (tiles)
   const VOICE = 750;                       // how far voice chat carries (map px)
   const DT = 1 / 30;                       // one simulation / input step
-  const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, cash: 200, buildRange: 260, eye: 42, step: 18, run: 1.5, crouch: 0.5, crouchEye: 26 }; // run/crouch = speed multipliers, eye = camera height, step = how much higher you stand on a barricade
+  const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, cash: 200, buildRange: 260, eye: 42, step: 18, wade: -9, run: 1.5, crouch: 0.5, crouchEye: 26 }; // run/crouch = speed multipliers, eye = camera height, step = how much higher you stand on a barricade, wade = how deep you sink into water
   // up = take-off speed, air = how hard you can steer in the air, max = bunny hop speed limit, grip = how fast the ground takes hold
   const JUMP = { up: 215, gravity: 620, air: 40, max: 460, grip: 0.45 };
-  const CORE = { x: 30 * T, y: 20 * T, r: 42, hp: 1000, tiles: [[29, 19], [30, 19], [29, 20], [30, 20]] };
+  // The car everyone protects: three tiles long, nose to the east, at the same spot on every map. w, h = its size on the map
+  const CORE = { x: 30.5 * T, y: 20.5 * T, w: 3 * T, h: T, hp: 1000, reach: 110, tiles: [[29, 20], [30, 20], [31, 20]] }; // reach = how close you must be to get in
+  const nearCar = (x, y) => ({ x: Math.max(CORE.x - CORE.w / 2, Math.min(CORE.x + CORE.w / 2, x)), y: Math.max(CORE.y - CORE.h / 2, Math.min(CORE.y + CORE.h / 2, y)) }); // the closest point of the car
+  const carDist = (o) => { const p = nearCar(o.x, o.y); return Math.hypot(p.x - o.x, p.y - o.y); };
 
   // The shop: open between waves, closed during one, and at another gate after each wave. The ground around the gates can't be built on, so the stall
-  // never takes a building spot. x, y = middle of the stall (two tiles wide, solid), face = map angle its front looks to.
+  // never takes a building spot. In the levels below: x, y = middle of the stall (two tiles wide, solid), face = map angle its front looks to.
   // range = how close you must be to buy, refund = share of the price you get back, stack = most you can carry of one building
   const SHOP = { range: 120, refund: 0.7, stack: 99 };
-  const SHOPS = [
-    { gate: 'north', x: 26 * T, y: 3.5 * T, face: Math.PI / 2 }, { gate: 'east', x: 57 * T, y: 16.5 * T, face: Math.PI / 2 },
-    { gate: 'south', x: 34 * T, y: 36.5 * T, face: -Math.PI / 2 }, { gate: 'west', x: 3 * T, y: 16.5 * T, face: Math.PI / 2 },
-  ];
-  const shopTile = (i, tx, ty) => { const s = SHOPS[i]; return ty === Math.floor(s.y / T) && (tx === s.x / T || tx === s.x / T - 1); };
-
   // key = number key. rate = shots/s, spread = radians (0 = goes exactly where you aim), pierce = extra zombies a bullet goes through, push = how hard one bullet knocks a body about (looks only)
+  // spare = bullets you can carry besides the ones in the gun (0 = never runs out), refill = price of filling that up again, at the wall the gun hangs on
   const GUNS = [
-    { name: 'Pistol', info: 'Always with you', cost: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0, push: 1 },
-    { name: 'SMG', info: 'Fast and cheap', cost: 450, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0, pellets: 1, pierce: 0, push: 0.6 },
-    { name: 'Shotgun', info: '8 pellets, deadly up close', cost: 700, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1, push: 0.6 },
-    { name: 'Rifle', info: 'Long range, goes through 2 zombies', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2, push: 1.3 },
-    { name: 'Minigun', info: '150 rounds, 20 shots a second', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1, push: 0.7 },
+    { name: 'Pistol', cost: 0, spare: 0, refill: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0, push: 1 },
+    { name: 'SMG', cost: 450, spare: 210, refill: 90, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0, pellets: 1, pierce: 0, push: 0.6 },
+    { name: 'Shotgun', cost: 700, spare: 36, refill: 110, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1, push: 0.6 },
+    { name: 'Rifle', cost: 1400, spare: 180, refill: 200, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2, push: 1.3 },
+    { name: 'Minigun', cost: 3500, spare: 450, refill: 350, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1, push: 0.7 },
   ];
+  const RACK = 85; // how close you must be to a gun on a wall to buy it. Works during waves too
   // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
   // fuse in s, dmg at the centre (edge = 35%)
   const NADE = { name: 'Grenade', info: 'Bounces, then blows up a whole group', cost: 75, start: 2, gain: 1, max: 4, carry: 10, fuse: 1.9, dmg: 200, radius: 140 };
@@ -45,37 +44,104 @@
   const FIX = { range: 130, rate: 30, calm: 4 };
   // h = height. Hits above HEAD * h are headshots
   const HEAD = 0.74, HEADSHOT = 2;
-  // dmg = per hit on the generator and buildings, bite = per hit on a player (one hit a second each): alone they hurt, a horde kills you in a second
-  // hunt = chance that one goes for the nearest turret or cannon instead of the generator
+  // dmg = per hit on the car and buildings, bite = per hit on a player (one hit a second each): alone they hurt, a horde kills you in a second
+  // hunt = chance that one goes for the nearest turret or cannon instead of the car
   const ZOMBIES = [
     { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, bite: 30, cash: 10, hunt: 0.25 },
     { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, bite: 25, cash: 12, hunt: 0.25 },
     { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, bite: 80, cash: 50, hunt: 0.5 },
+    { name: 'bloater', r: 17, h: 56, hp: 90, speed: 62, dmg: 12, bite: 30, cash: 14, hunt: 0.3 },
   ];
 
-  // ---- map: [x, y, w, h] in tiles ----
-  const HOUSES = [[12, 8, 8, 5], [40, 8, 8, 5], [12, 27, 8, 5], [40, 27, 8, 5]];
-  const WALLS = [
-    [22, 15, 3, 1], [22, 16, 1, 2], [35, 15, 3, 1], [37, 16, 1, 2], [22, 24, 3, 1], [22, 22, 1, 2], [35, 24, 3, 1], [37, 22, 1, 2],
-    [27, 7, 6, 1], [27, 32, 6, 1], [9, 18, 1, 4], [50, 18, 1, 4],
-  ];
-  const TREES = [[5, 5], [7, 12], [24, 4], [36, 5], [53, 6], [55, 13], [4, 30], [8, 35], [23, 36], [37, 35], [52, 34], [55, 27], [16, 16], [43, 16], [16, 23], [44, 23], [25, 11], [34, 11], [25, 28], [34, 29]];
-  const GATES = [ // zombies come from all of these, every wave
-    { name: 'NORTH', x: 28, y: 0, w: 4, h: 1 }, { name: 'SOUTH', x: 28, y: H - 1, w: 4, h: 1 },
-    { name: 'WEST', x: 0, y: 18, w: 1, h: 4 }, { name: 'EAST', x: W - 1, y: 18, w: 1, h: 4 },
-  ];
-  const map = new Uint8Array(W * H); // 0 ground, 1 wall, 2 house, 3 tree, 4 core
-  const fill = (x, y, w, h, v) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) map[j * W + i] = v; };
-  fill(0, 0, W, 1, 1); fill(0, H - 1, W, 1, 1); fill(0, 0, 1, H, 1); fill(W - 1, 0, 1, H, 1);
-  for (const g of GATES) fill(g.x, g.y, g.w, g.h, 0);
-  for (const r of HOUSES) fill(...r, 2);
-  for (const r of WALLS) fill(...r, 1);
-  for (const [x, y] of TREES) map[y * W + x] = 3;
-  for (const [x, y] of CORE.tiles) map[y * W + x] = 4;
+  // A bloater bursts when it dies: damage at its centre (edge = 35%) to players, buildings, the car and other zombies
+  const BURST = { radius: 95, player: 55, build: 70, core: 25, zombie: 130 };
+  const WADE = 0.55; // how fast you and the zombies get through water
 
-  const mapSolid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || map[ty * W + tx] !== 0;
-  const nearGate = (tx, ty) => GATES.some((g) => tx > g.x - 5 && tx < g.x + g.w + 4 && ty > g.y - 5 && ty < g.y + g.h + 4);
-  const canBuild = (tx, ty) => !mapSolid(tx, ty) && !nearGate(tx, ty);
+  // ---- levels ----
+  // Everything about a place: [x, y, w, h] in tiles, points in tiles. Win one by buying all its car parts and driving off; the last one ends the game.
+  // parts = what the car needs here (price for one player, see partCost), drive = length of the film that follows (s), more = extra zombies,
+  // mix(wave) = chance of [runner, brute, bloater], guns = guns on walls: x, y = on the wall's surface, face = map angle the wall looks to
+  // map values: 0 ground, 1 wall, 2 building, 3 tree, 4 car, 5 thicket
+  const S = Math.PI / 2, WEST = Math.PI, N = -Math.PI / 2;
+  const LEVELS = [{
+    name: 'The crossroads', theme: 'farm', way: 'gate', drive: 17, more: 1,
+    mix: (w) => [w >= 3 ? 0.35 : 0, w >= 5 ? 0.05 + w * 0.006 : 0, 0],
+    parts: [
+      { id: 'battery', name: 'Battery', info: 'Nothing turns on without it', cost: 300 }, { id: 'fuel', name: 'Fuel', info: 'Somebody drained the tank', cost: 350 },
+      { id: 'tyres', name: 'Tyres', info: 'It stands on bricks right now', cost: 500 }, { id: 'starter', name: 'Starter motor', info: 'The old one is solid rust', cost: 650 },
+    ],
+    gates: [{ x: 28, y: 0, w: 4, h: 1 }, { x: 28, y: H - 1, w: 4, h: 1 }, { x: 0, y: 18, w: 1, h: 4 }, { x: W - 1, y: 18, w: 1, h: 4 }], // zombies come from all of these, every wave
+    shops: [
+      { gate: 'north', x: 26 * T, y: 3.5 * T, face: S }, { gate: 'east', x: 57 * T, y: 16.5 * T, face: S },
+      { gate: 'south', x: 34 * T, y: 36.5 * T, face: N }, { gate: 'west', x: 3 * T, y: 16.5 * T, face: S },
+    ],
+    guns: [{ gun: 1, x: 23.5 * T, y: 25 * T, face: S }, { gun: 2, x: 30 * T, y: 7 * T, face: N }, { gun: 3, x: 30 * T, y: 33 * T, face: S }, { gun: 4, x: 9 * T, y: 20 * T, face: WEST }],
+    blocks: [[12, 8, 8, 5], [40, 8, 8, 5], [12, 27, 8, 5], [40, 27, 8, 5]].map((r) => ({ kind: 'house', r })),
+    walls: [
+      [22, 15, 3, 1], [22, 16, 1, 2], [35, 15, 3, 1], [37, 16, 1, 2], [22, 24, 3, 1], [22, 22, 1, 2], [35, 24, 3, 1], [37, 22, 1, 2],
+      [27, 7, 6, 1], [27, 32, 6, 1], [9, 18, 1, 4], [50, 18, 1, 4],
+    ],
+    trees: [[5, 5], [7, 12], [24, 4], [36, 5], [53, 6], [55, 13], [4, 30], [8, 35], [23, 36], [37, 35], [52, 34], [55, 27], [16, 16], [43, 16], [16, 23], [44, 23], [25, 11], [34, 11], [25, 28], [34, 29]],
+    roads: [[28, 0, 4, H], [0, 18, W, 4], [23, 16, 14, 8]], trails: [], river: null, bridges: [],
+  }, {
+    name: 'The jungle', theme: 'jungle', way: 'path', drive: 20, more: 1.25,
+    mix: (w) => [0.35, Math.min(0.16, 0.04 + w * 0.006), 0.16],
+    parts: [
+      { id: 'belt', name: 'Fan belt', info: 'Snapped, that was the bang', cost: 450 }, { id: 'wheel', name: 'Spare wheel', info: 'The front one is in shreds', cost: 600 },
+      { id: 'radiator', name: 'Radiator', info: 'Yours has a branch through it', cost: 850 }, { id: 'gearbox', name: 'Gearbox', info: 'First gear only gets you so far', cost: 1300 },
+    ],
+    gates: [{ x: 9, y: 0, w: 4, h: 1 }, { x: 46, y: 0, w: 4, h: 1 }, { x: W - 1, y: 22, w: 1, h: 4 }, { x: 33, y: H - 1, w: 4, h: 1 }, { x: 0, y: 24, w: 1, h: 4 }],
+    shops: [
+      { gate: 'north-west', x: 15 * T, y: 3.5 * T, face: S }, { gate: 'north-east', x: 44 * T, y: 3.5 * T, face: S }, { gate: 'east', x: 57 * T, y: 19.5 * T, face: S },
+      { gate: 'south', x: 39 * T, y: 36.5 * T, face: N }, { gate: 'west', x: 3 * T, y: 21.5 * T, face: S },
+    ],
+    guns: [{ gun: 1, x: 25.5 * T, y: 16 * T, face: N }, { gun: 2, x: 38.5 * T, y: 27 * T, face: S }, { gun: 3, x: 39.5 * T, y: 17 * T, face: N }, { gun: 4, x: 8 * T, y: 14 * T, face: WEST }],
+    blocks: [{ kind: 'temple', r: [18, 5, 8, 6] }, { kind: 'plane', r: [19, 29, 10, 3] }],
+    walls: [[24, 16, 3, 1], [24, 17, 1, 1], [38, 17, 3, 1], [40, 18, 1, 2], [24, 24, 1, 2], [24, 26, 3, 1], [37, 26, 3, 1], [39, 24, 1, 2], [8, 12, 1, 4], [9, 15, 2, 1], [52, 31, 4, 1]],
+    trees: 70, // scattered at random, but the same way everywhere
+    roads: [], trailWidth: 3, riverWidth: 4,
+    trails: [[[11, -1], [11, 8], [14, 15], [23, 19.5], [30, 20.5]], [[48, -1], [46, 7], [38, 13], [33, 18], [31, 20.5]], [[61, 24], [52, 23], [40, 22], [31, 20.5]], [[35, 41], [34, 33], [31.5, 26], [30.5, 20.5]], [[-1, 26], [9, 26], [20, 22.5], [30, 20.5]]],
+    river: [[40, -2], [41, 6], [44, 14], [50, 21], [47, 30], [50, 42]], bridges: [[47, 21, 6, 4]],
+  }].map(makeLevel);
+
+  // squared distance in tiles from a point to a line through several points
+  function lineDist2(x, y, line) {
+    let best = 1e9;
+    for (let i = 1; i < line.length; i++) { const [ax, ay] = line[i - 1], [bx, by] = line[i], dx = bx - ax, dy = by - ay, q = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))), ex = ax + dx * q - x, ey = ay + dy * q - y; best = Math.min(best, ex * ex + ey * ey); }
+    return best;
+  }
+  function makeLevel(d) {
+    const map = new Uint8Array(W * H), wet = new Uint8Array(W * H), jungle = d.theme === 'jungle';
+    const fill = (x, y, w, h, v) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) map[j * W + i] = v; };
+    const nearGate = (tx, ty) => d.gates.some((g) => tx > g.x - 5 && tx < g.x + g.w + 4 && ty > g.y - 5 && ty < g.y + g.h + 4);
+    let s = 23; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const edge = jungle ? 5 : 1; fill(0, 0, W, 1, edge); fill(0, H - 1, W, 1, edge); fill(0, 0, 1, H, edge); fill(W - 1, 0, 1, H, edge);
+    if (jungle) { // the edge grows inwards, one to three tiles deep
+      const grow = (x, y) => { if (!nearGate(x, y)) map[y * W + x] = 5; };
+      for (let x = 1; x < W - 1; x++) for (const n of [0, 1]) { const deep = Math.floor(rnd() * 3); for (let k = 1; k <= deep; k++) grow(x, n ? H - 1 - k : k); }
+      for (let y = 1; y < H - 1; y++) for (const n of [0, 1]) { const deep = Math.floor(rnd() * 3); for (let k = 1; k <= deep; k++) grow(n ? W - 1 - k : k, y); }
+    }
+    for (const g of d.gates) fill(g.x, g.y, g.w, g.h, 0);
+    for (const b of d.blocks) fill(...b.r, 2);
+    for (const r of d.walls) fill(...r, 1);
+    if (d.river) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (lineDist2(x + 0.5, y + 0.5, d.river) < (d.riverWidth / 2) ** 2 && !d.bridges.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h)) wet[y * W + x] = 1;
+    let trees = d.trees;
+    if (typeof trees === 'number') {
+      trees = []; const free = (x, y) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (map[(y + j) * W + x + i]) return false; return !wet[y * W + x] && !nearGate(x, y) && (x - 30) ** 2 + (y - 20) ** 2 > 42 && d.trails.every((l) => lineDist2(x + 0.5, y + 0.5, l) > 5) && d.guns.every((g) => (g.x / T - x) ** 2 + (g.y / T - y) ** 2 > 12); };
+      for (let i = 0; i < 4000 && trees.length < d.trees; i++) { const x = 3 + Math.floor(rnd() * (W - 6)), y = 3 + Math.floor(rnd() * (H - 6)); if (free(x, y)) { trees.push([x, y]); map[y * W + x] = 3; } }
+    }
+    for (const [x, y] of trees) map[y * W + x] = 3;
+    for (const [x, y] of CORE.tiles) map[y * W + x] = 4;
+    const solid = (tx, ty) => tx < 0 || ty < 0 || tx >= W || ty >= H || map[ty * W + tx] !== 0, isWet = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && wet[ty * W + tx] === 1;
+    return {
+      ...d, trees, map, wet, solid, isWet, canBuild: (tx, ty) => !solid(tx, ty) && !nearGate(tx, ty) && !isWet(tx, ty),
+      shopTile: (i, tx, ty) => { const q = d.shops[i]; return ty === Math.floor(q.y / T) && (tx === q.x / T || tx === q.x / T - 1); },
+      gunAt: (o) => { let best = RACK, i = -1; d.guns.forEach((g, j) => { const q = Math.hypot(g.x - o.x, g.y - o.y); if (q < best && Math.cos(g.face) * (o.x - g.x) + Math.sin(g.face) * (o.y - g.y) > 0) { best = q; i = j; } }); return i; }, // the wall gun within reach, or -1
+      hard: (tx, ty) => d.roads.some(([x, y, w, h]) => tx > x && tx < x + w && ty > y && ty < y + h) || d.bridges.some(([x, y, w, h]) => tx > x && tx < x + w && ty > y && ty < y + h), // for footsteps
+    };
+  }
+  const crowd = (players) => 1 + 0.6 * (Math.max(1, players) - 1); // more players: more zombies, and dearer car parts
+  const partCost = (part, players) => Math.round((part.cost * crowd(players)) / 10) * 10;
 
   // push a circle out of every solid tile it overlaps
   function collide(o, r, solid) {
@@ -98,7 +164,7 @@
   // direction `a`. On the ground you reach walking speed almost at once. In the air you keep your momentum, and steering
   // sideways while turning the same way adds a little speed (Quake-style air strafing). Jumping again on landing skips
   // the ground friction, so chained hops keep that speed: bunny hopping. Holding jump hops automatically.
-  // world = { solid(tx, ty), floor(tx, ty) } where floor is the standing height of a tile
+  // world = { solid(tx, ty), floor(tx, ty), wet(tx, ty) } where floor is the standing height of a tile
   function movePlayer(p, keys, a, world) {
     const floor = () => world.floor(Math.floor(p.x / T), Math.floor(p.y / T));
     let f = (keys & 1 ? 1 : 0) - (keys & 2 ? 1 : 0), r = (keys & 8 ? 1 : 0) - (keys & 4 ? 1 : 0);
@@ -107,7 +173,7 @@
     let ground = p.vz <= 0 && p.z <= floor() + 0.01;
     if (ground && keys & 64) { p.vz = JUMP.up; ground = false; }
     if (ground) {
-      const v = PLAYER.speed * (keys & 32 ? PLAYER.crouch : keys & 16 && f > 0 ? PLAYER.run : 1);
+      const v = PLAYER.speed * (world.wet && world.wet(Math.floor(p.x / T), Math.floor(p.y / T)) ? WADE : 1) * (keys & 32 ? PLAYER.crouch : keys & 16 && f > 0 ? PLAYER.run : 1);
       p.vx += (wx * v - p.vx) * JUMP.grip; p.vy += (wy * v - p.vy) * JUMP.grip;
     } else if (f || r) {
       const add = JUMP.air - (p.vx * wx + p.vy * wy); // only up to a small speed in the wanted direction
@@ -122,5 +188,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, SHOP, SHOPS, shopTile, DIFFICULTY, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, HOUSES, WALLS, TREES, GATES, map, mapSolid, canBuild, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, SHOP, RACK, DIFFICULTY, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, BURST, WADE, LEVELS, crowd, partCost, collide, movePlayer };
 });
