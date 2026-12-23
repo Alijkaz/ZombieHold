@@ -62,15 +62,18 @@
     hard: { name: 'Hard', info: 'Bigger hordes, tougher zombies', horde: 2.7, hp: 1.15, hit: 1.3 },
     impossible: { name: 'Impossible', info: 'Nearly twice the zombies. Good luck', horde: 3.8, hp: 1.35, hit: 1.8 },
   };
-  // ups = upgrades for one that stands on the map: the price of each step and the health it then has
+  // ups = upgrades for one that stands on the map: the price of each step and the numbers it then has
   // top = how high you stand on it
   // solid = blocks players (zombies are always blocked, and chew through)
   const BUILDS = {
     wall: { name: 'Barricade', info: 'Holds zombies up, you can walk over it', bulk: 5, key: 'Q', cost: 15, hp: 250, solid: false, ups: [{ cost: 20, hp: 425 }, { cost: 25, hp: 650 }, { cost: 30, hp: 950 }] },
-    gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, top: 38, range: 230, dmg: 11, rate: 4, push: 0.6 },
-    cannon: { name: 'Cannon', info: 'Slow, hits whole groups', key: 'F', cost: 550, hp: 250, solid: true, top: 40, range: 300, dmg: 70, rate: 0.6, splash: 75 },
+    gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, top: 38, range: 230, dmg: 11, rate: 4, push: 0.6,
+      ups: [{ cost: 150, hp: 300, range: 255, dmg: 15, rate: 5 }, { cost: 250, hp: 420, range: 280, dmg: 20, rate: 6 }, { cost: 400, hp: 600, range: 310, dmg: 27, rate: 7.5 }] },
+    cannon: { name: 'Cannon', info: 'Slow, hits whole groups', key: 'F', cost: 550, hp: 250, solid: true, top: 40, range: 300, dmg: 70, rate: 0.6, splash: 75,
+      ups: [{ cost: 350, hp: 375, range: 325, dmg: 105, rate: 0.7, splash: 84 }, { cost: 500, hp: 525, range: 350, dmg: 150, rate: 0.8, splash: 93 }, { cost: 750, hp: 750, range: 380, dmg: 215, rate: 0.95, splash: 104 }] },
   };
-  const buildHp = (k, n) => (n ? BUILDS[k].ups[n - 1].hp : BUILDS[k].hp); // full health of a building after n upgrades
+  const BUILT = Object.fromEntries(Object.entries(BUILDS).map(([k, d]) => [k, [d, ...d.ups.map((u) => ({ ...d, ...u }))]])), buildOf = (k, n) => BUILT[k][n || 0]; // building k after n upgrades
+  const buildHp = (k, n) => buildOf(k, n).hp; // full health of a building after n upgrades
   const upCost = (k, n) => BUILDS[k].ups?.[n || 0]?.cost; // price of its next upgrade, undefined = there is none
   // Damage stays until someone repairs it by hand, for free. rate = hp/s during a wave, calm = times faster between waves
   const FIX = { range: 130, rate: 30, calm: 4 };
@@ -89,6 +92,13 @@
 
   // Zombies dig themselves out of the ground around the gates. RISE = how long that takes (s): they can be shot, but don't walk or bite yet
   const RISE = 1.8;
+  // Drops: now and then a zombie leaves something behind. Whoever walks over it takes it, for everyone. The kinds come in shuffled order, so each one turns up.
+  // chance = per kill, max = per wave, life = seconds it lies there, time = seconds a bonus lasts, nuke = money for everyone ($, times the pay of the wave), sale = price of a mystery box
+  const DROP = { chance: 0.035, max: 4, life: 28, time: 30, reach: 42, nuke: 60, sale: 10 };
+  const DROPS = [
+    { id: 'ammo', name: 'Max Ammo', info: 'Every gun is full again' }, { id: 'nuke', name: 'Kaboom', info: 'Every zombie is dead' }, { id: 'insta', name: 'Insta-Kill', info: 'One hit kills', timed: true },
+    { id: 'double', name: 'Double Money', info: 'Kills pay twice', timed: true }, { id: 'fix', name: 'Carpenter', info: 'Everything you built is repaired' }, { id: 'sale', name: 'Fire Sale', info: 'Every mystery box works, for $10', timed: true },
+  ];
   // Once a zombie's health drops below `below` it may go down (its `fall` chance; `legs` when a grenade or a shot in the legs, under `knee` * h, did it) and crawl. It rolls once for each of the two.
   // h, speed = shares of its own height and speed while crawling, down = seconds it lies still first
   const CRAWL = { below: 0.6, legs: 0.25, knee: 0.36, h: 0.42, speed: 0.45, down: 0.9 };
@@ -244,5 +254,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, BOX, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, clowns, CLOWNS, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, atTrunk, carTop, makeWorld, PUNCH, SHOP, RACK, MODES, NADE, THROW, BOX, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildOf, buildHp, upCost, ZOMBIES, RISE, DROP, DROPS, CRAWL, BURST, clowns, CLOWNS, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
 });

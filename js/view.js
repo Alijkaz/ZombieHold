@@ -7,6 +7,7 @@ import { gunGeometry, heldGun, gunMat, punchMat, punchTime } from './guns.js';
 import { COLORS, playerModel, playerLeg, keeperBody, keeperHead, stallModel } from './people.js';
 import { makeCar, Smoke } from './car.js';
 import { Boxes, shape } from './box.js';
+import { Drops } from './drops.js';
 import { buildLand, dropLand, Rain, THEMES } from './land.js';
 import { Drive } from './drive.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
@@ -24,8 +25,13 @@ const wallModel = () => { // sandbags with spikes: low enough to vault
   return model(p);
 };
 const baseModel = () => model([box(38, 6, 38, 0, 3, 0, '#3a4045'), box(28, 12, 28, 0, 11, 0, '#565f66'), cyl(9, 11, 8, 0, 20, 0, '#2b3034')]);
-const gunHead = () => model([box(22, 14, 20, -1, 31, 0, '#7f98a6'), box(8, 10, 24, -8, 30, 0, '#4f6470'), box(22, 4, 4, 20, 32, -5, '#15181a'), box(22, 4, 4, 20, 32, 5, '#15181a'), box(4, 3, 8, 7, 39, 0, '#ff5a3a')]);
-const cannonHead = () => model([box(24, 17, 24, -3, 32, 0, '#b5703a'), box(8, 12, 28, -8, 31, 0, '#7d4a25'), cyl(6, 7, 30, 21, 34, 0, '#1b1e20', 10, Math.PI / 2), cyl(8, 8, 6, 36, 34, 0, '#1b1e20', 10, Math.PI / 2)]);
+// n = upgrades: more armour, more and longer barrels, and stripes to count them by
+const trim = (n, y, z) => Array.from({ length: n }, (_, i) => [-1, 1].map((e) => box(2.4, 9, 0.8, -7 + i * 5, y, e * z, '#ffc53a', 0, -0.35))).flat();
+const gunHead = (n = 0) => model([box(22, 14, 20, -1, 31, 0, ['#7f98a6', '#6d8a78', '#5b6470', '#3a3340'][n]), box(8, 10, 24, -8, 30, 0, '#4f6470'), box(4, 3, 8, 7, 39, 0, n > 2 ? '#c05cff' : '#ff5a3a'), ...trim(n, 31, 12.4),
+  ...(n > 1 ? [-6, 6].flatMap((z) => [28.5, 34.5].map((y) => box(24 + n * 2, 3.4, 3.4, 21 + n, y, z, '#15181a'))) : [-5, 5].map((z) => box(22 + n * 6, 4, 4, 20 + n * 3, 32, z, '#15181a'))),
+  ...(n ? [-1, 1].map((e) => box(20, 16, 2, 0, 31, e * 11, '#39434a')) : []), ...(n > 1 ? [box(3, 15, 21, 11, 31.5, 0, '#39434a'), cyl(6, 6, 10, -9, 40, 0, '#4d5d33', 10)] : []), ...(n > 2 ? [box(3, 9, 17, 34, 31.5, 0, '#c9973a'), box(6, 7, 26, -13, 32, 0, '#c9973a')] : [])]);
+const cannonHead = (n = 0) => { const r = 1 + n * 0.13, L = 30 + n * 4; return model([box(24, 17, 24, -3, 32, 0, ['#b5703a', '#8d6a3c', '#6b5148', '#3a3340'][n]), box(8, 12, 28, -8, 31, 0, '#7d4a25'), cyl(6 * r, 7 * r, L, 6 + L / 2, 34, 0, '#1b1e20', 10, Math.PI / 2), cyl(8 * r, 8 * r, 6, 6 + L, 34, 0, n > 2 ? '#c9973a' : '#1b1e20', 10, Math.PI / 2), ...trim(n, 32, 14.6),
+  ...(n ? [-1, 1].map((e) => box(22, 19, 2, -2, 32, e * 13.2, '#39434a')) : []), ...(n > 1 ? [cyl(8 * r, 8 * r, 4, 17, 34, 0, '#565f66', 10, Math.PI / 2), box(4, 20, 27, -14, 33, 0, '#39434a')] : []), ...(n > 2 ? [box(5, 4, 5, -4, 42, 0, '#c05cff'), cyl(8 * r, 8 * r, 3, 25, 34, 0, '#c9973a', 10, Math.PI / 2)] : [])]); };
 
 const mat = new THREE.Matrix4(), rootM = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), eu = new THREE.Euler(), col = new THREE.Color();
 const legGeo = playerLeg();
@@ -81,7 +87,7 @@ export class View {
     this.scene.add(this.flash, this.blast, this.glow);
     this.torch = new THREE.SpotLight('#fff1d0', 0, 900, 0.5, 0.7, 0.8); this.scene.add(this.torch, this.torch.target);
     const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(90, 3), new THREE.MeshBasicMaterial({ color: '#f2efdc', fog: false })); this.moon = moon; this.scene.add(moon);
-    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 68, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene); this.boxes = new Boxes(this.scene);
+    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 68, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene); this.boxes = new Boxes(this.scene); this.drops = new Drops(this.scene);
     this.buildDynamic(); this.setLevel(0); this.film = new Drive(r); r.autoClear = false; r.info.autoReset = false; this.gun = new GunView(r); this.clear();
   }
   add(geo, material = solidMat, cast = true) { const m = new THREE.Mesh(geo, material); m.castShadow = cast; m.receiveShadow = true; this.scene.add(m); return m; }
@@ -112,7 +118,7 @@ export class View {
 
   buildDynamic() {
     this.zm = ZOMBIES.map((_, t) => t).map((t) => ({ body: this.inst(Art.zBody(t), MAX_Z, solidMat, true, true), head: this.inst(Art.zHead(t), MAX_Z, solidMat, true, true), arm: this.inst(Art.zArm(t), MAX_Z * 2, solidMat, true, true), leg: this.inst(Art.zLeg(t), MAX_Z * 2) }));
-    this.bm = { wall: this.inst(wallModel(), 1500), wall1: this.inst(Art.barricade(1), 1500), wall2: this.inst(Art.barricade(2), 1500), wall3: this.inst(Art.barricade(3), 1500), base: this.inst(baseModel(), 600), gun: this.inst(gunHead(), 600), cannon: this.inst(cannonHead(), 600) };
+    this.bm = { wall: this.inst(wallModel(), 1500), wall1: this.inst(Art.barricade(1), 1500), wall2: this.inst(Art.barricade(2), 1500), wall3: this.inst(Art.barricade(3), 1500), base: this.inst(baseModel(), 600), ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [['gun' + (n || ''), this.inst(gunHead(n), 600)], ['cannon' + (n || ''), this.inst(cannonHead(n), 600)]])) };
     const bar = new THREE.PlaneGeometry(1, 1); // hp bars, drawn over everything
     const barMat = () => new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true, fog: false });
     this.barBg = this.inst(bar, 1200, barMat(), false); this.barBg.material.color.set('#0b0d0c'); this.barBg.material.opacity = 0.7; this.barBg.renderOrder = 10;
@@ -195,6 +201,7 @@ export class View {
   quake(x, y, s) { this.shake = s; this.shakeAt = { x, y }; }
   boom(x, y, r) {
     if (r > 100) { this.quake(x, y, 0.4); this.spray(x, y, 26, '#4a4238', 330); this.blood[this.bloodAt] = compose(x, 0.5, y, 0, 0, 0, 34, 1, 34); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true; } this.booms.push({ x, y, r, life: 0.35, c: '#ff8a35' }); this.blast.position.set(x, 50, y); this.blast.intensity = 160; this.spray(x, y, 10, '#5a5046', 220); }
+  nuke() { this.quake(this.cam.position.x, this.cam.position.z, 1.4); }
   pop(x, y, type) { // a bloater bursts, or a clown: confetti and what's left of it
     this.quake(x, y, 0.25);
     if (type === 4) {
@@ -246,7 +253,7 @@ export class View {
     this.scene.fog.color.set(th.fog[0]).lerp(col.set(th.fog[1]), n); this.scene.background.copy(this.scene.fog.color); this.scene.fog.near = MIX(th.near, n); this.scene.fog.far = MIX(th.far, n); this.moon.position.set(this.cam.position.x - 1500, 1050, this.cam.position.z - 2600);
     this.torch.intensity = s.menu ? 0 : n * th.torch; const d = v.set(0, 0, -1).applyQuaternion(this.cam.quaternion); this.torch.position.copy(this.cam.position); this.torch.target.position.copy(this.cam.position).addScaledVector(d, 200); this.torch.target.updateMatrixWorld();
     this.flash.intensity *= Math.exp(-dt * 28); this.blast.intensity *= Math.exp(-dt * 10);
-    this.drawCar(s); this.boxes.draw(s, this.cam, n); this.rain.draw(this.cam, now, th.rain);
+    this.drawCar(s); this.boxes.draw(s, this.cam, n); this.drops.draw(s); this.rain.draw(this.cam, now, th.rain);
 
     this.right = v.set(1, 0, 0).applyQuaternion(this.cam.quaternion).clone(); this.bars = 0; this.drawZombies(s); this.drawPlayers(s); this.drawBuilds(s); this.drawNades(s); this.drawFx(dt); this.drawGhost(s); this.drawShop(s);
     for (const m of [this.barBg, this.barFg]) { m.count = this.bars; m.instanceMatrix.needsUpdate = true; } this.barFg.instanceColor.needsUpdate = true;
@@ -366,11 +373,11 @@ export class View {
   }
 
   drawBuilds({ builds, dt }) {
-    const n = { wall: 0, wall1: 0, wall2: 0, wall3: 0, base: 0, gun: 0, cannon: 0 }, put = (k, m) => { if (n[k] < this.bm[k].instanceMatrix.count) this.bm[k].setMatrixAt(n[k]++, m); };
+    const n = Object.fromEntries(Object.keys(this.bm).map((k) => [k, 0])), put = (k, m) => { if (n[k] < this.bm[k].instanceMatrix.count) this.bm[k].setMatrixAt(n[k]++, m); };
     for (const [i, b] of builds) {
       const x = ((i % W) + 0.5) * T, y = (Math.floor(i / W) + 0.5) * T, up = b.n || 0, hp = b.hp / S.buildHp(b.k, up);
       if (b.k === 'wall') { const low = 0.7 + up * 0.06; put(up ? 'wall' + up : 'wall', compose(x, 0, y, 0, (i % 2) * Math.PI / 2, 0, 1, low + (1 - low) * hp, 1)); }
-      else { const a = this.aim.get(i); if (a) a.kick = Math.max(0, a.kick - dt * 10); const an = a ? a.a : Math.atan2(y - CORE.y, x - CORE.x), k = a ? a.kick * 4 : 0; put('base', compose(x, 0, y, 0, 0, 0)); put(b.k, compose(x - Math.cos(an) * k, 0, y - Math.sin(an) * k, 0, -an, 0)); }
+      else { const a = this.aim.get(i); if (a) a.kick = Math.max(0, a.kick - dt * 10); const an = a ? a.a : Math.atan2(y - CORE.y, x - CORE.x), k = a ? a.kick * 4 : 0; put('base', compose(x, 0, y, 0, 0, 0)); put(b.k + (up || ''), compose(x - Math.cos(an) * k, 0, y - Math.sin(an) * k, 0, -an, 0)); }
       if (hp < 1) this.bar(x, y, b.k === 'wall' ? 32 : 54, 34, hp, '#ffb52e');
     }
     for (const k in n) { this.bm[k].count = n[k]; this.bm[k].instanceMatrix.needsUpdate = true; }

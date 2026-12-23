@@ -1,11 +1,11 @@
 import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
 import { Voice } from './voice.js';
-import { Wheel, GUN_ICONS, NADE_ICON, BUILD_ICONS, PART_ICONS, drawCompass } from './hud.js';
+import { Wheel, GUN_ICONS, DROP_ICONS, NADE_ICON, BUILD_ICONS, PART_ICONS, drawCompass } from './hud.js';
 import { Touch, TOUCH_ICONS } from './touch.js';
 import { STORY, lineAt } from './story.js';
 const S = window.S;
-const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, TUNE, PUNCH, BOX, gunOf, BUILDS, buildHp, upCost, NADE, THROW } = S;
+const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, TUNE, PUNCH, BOX, DROP, DROPS, gunOf, BUILDS, buildHp, upCost, NADE, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv, matchMedia('(pointer: coarse)').matches); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
@@ -163,6 +163,9 @@ function onEvent(e) {
   }
   else if (k === 'punch') { const at = { x: CORE.x - CORE.w / 2, y: CORE.y, h: 30 }; if (e[2]) { snd.play('rifle_rack', at); snd.play('cannon', { ...at, v: 0.35, r: 1.6 }); view.punched(); } else { snd.play('rifle_out', at); for (let i = 0; i < 6; i++) snd.play(i % 2 ? 'hammer' : 'metal', { ...at, delay: 0.4 + i * 0.5, r: 0.8 + i * 0.07, key: 'pp' + i }); } }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
+  else if (k === 'drop') snd.play('drop', { x: e[1], y: e[2], h: 25 });
+  else if (k === 'take') { const d = DROPS.find((q) => q.id === e[1]); snd.play('take'); snd.play('say_' + e[1], { delay: e[1] === 'nuke' ? 1.5 : 0.35 }); if (e[1] === 'nuke') { snd.play('nuke'); view.nuke(); $('flash').style.animation = 'none'; void $('flash').offsetWidth; $('flash').style.animation = 'flash 1.6s both'; } text($('got').firstChild, d.name); text($('got').lastChild, d.info); $('got').hidden = false; $('got').style.animation = 'none'; void $('got').offsetWidth; $('got').style.animation = ''; }
+  else if (k === 'ended') snd.play('drop_end');
   else if (k === 'clowns') snd.play('clowns', { delay: 0.6 });
   else if (k === 'pop') { view.pop(...e.slice(1)); snd.play('blast', { x: e[1], y: e[2], h: 20, v: 0.5, r: 1.35 }); if (e[3] === 4) snd.play('honk', { x: e[1], y: e[2], h: 30, delay: 0.05 }); else snd.play('chomp', { x: e[1], y: e[2], r: 0.6 }); }
   else if (k === 'fit') { snd.play('metal', { x: CORE.x, y: CORE.y, v: 1.5 }); snd.play('hammer', { delay: 0.25 }); }
@@ -186,7 +189,7 @@ const wheel = new Wheel($('wheel')); let lastBuild = 'wall';
 const BUILD_LIST = [...Object.keys(BUILDS), 'up', 'fix', 'take'];
 function openWheel() {
   const p = cur.pm.get(myId); if (!locked() || !p || p[7] || wheel.isOpen) return; mouse.down = mouse.clicked = mouse.aim = false;
-  wheel.open('Build', BUILD_LIST.map((k) => { const d = BUILDS[k]; return d ? { name: d.name, info: priv.stock[k] ? d.info : 'Buy it at the shop between waves', icon: BUILD_ICONS[k], note: 'x' + priv.stock[k], none: !priv.stock[k] } : k === 'up' ? { name: 'Upgrade', info: `Stronger barricades, $${BUILDS.wall.ups.map((u) => u.cost).join(', $')}`, icon: BUILD_ICONS.up, note: 'Upgrade' } : k === 'fix' ? { name: 'Repair', info: 'Hold click on a damaged building', icon: BUILD_ICONS.fix, note: 'Repair' } : { name: 'Pick up', info: 'Take an undamaged building back', icon: BUILD_ICONS.take, note: 'Pick up' }; }), BUILD_LIST.indexOf(mode));
+  wheel.open('Build', BUILD_LIST.map((k) => { const d = BUILDS[k]; return d ? { name: d.name, info: priv.stock[k] ? d.info : 'Buy it at the shop between waves', icon: BUILD_ICONS[k], note: 'x' + priv.stock[k], none: !priv.stock[k] } : k === 'up' ? { name: 'Upgrade', info: 'Makes a barricade, turret or cannon stronger', icon: BUILD_ICONS.up, note: 'Upgrade' } : k === 'fix' ? { name: 'Repair', info: 'Hold click on a damaged building', icon: BUILD_ICONS.fix, note: 'Repair' } : { name: 'Pick up', info: 'Take an undamaged building back', icon: BUILD_ICONS.take, note: 'Pick up' }; }), BUILD_LIST.indexOf(mode));
 }
 function closeWheel(cancel) {
   if (!wheel.isOpen) return; const quick = performance.now() - wheel.at < (touch.on ? 350 : 220), i = wheel.close(); if (cancel || !me) return;
@@ -413,8 +416,8 @@ const near = () => { // what E does right here
   if (i >= 0) { const k = level.guns[i].gun, g = myGun(k), own = priv.guns[k], cost = own ? g.refill : g.cost, full = own && priv.spare[k] >= g.spare; return { t: 'wall', ok: !full && p[8] >= cost, say: full ? `${g.name} ammo is full` : `${g.name}${own ? ' ammo' : ''}, $${cost}${p[8] < cost ? ` ($${cost - p[8]} short)` : ''}` }; }
   const j = level.boxAt(me);
   if (j >= 0) {
-    const [state, gun, , by] = cur.bx[j], short = BOX.cost - p[8];
-    if (state === 0) return priv.guns.every(Boolean) ? { t: 'box', ok: false, say: 'You have every gun there is' } : { t: 'box', ok: short <= 0, say: `Mystery box, $${BOX.cost}${short > 0 ? ` ($${short} short)` : ''}` };
+    const [state, gun, , by] = cur.bx[j], cost = cur.fx[2] ? DROP.sale : BOX.cost, short = cost - p[8];
+    if (state === 0) return priv.guns.every(Boolean) ? { t: 'box', ok: false, say: 'You have every gun there is' } : { t: 'box', ok: short <= 0, say: `Mystery box, $${cost}${short > 0 ? ` ($${short} short)` : ''}` };
     if (state === 1) return { t: 'box', ok: false, say: 'What will it be?' }; if (state === 3) return { t: 'box', ok: false, say: 'Empty. Look for the box that glows' }; if (state === 4) return { t: 'box', ok: false, say: 'Bad luck. The box is leaving' };
     return by === myId || !cur.pm.has(by) ? { t: 'box', ok: true, say: `Take the ${GUNS[gun].name}` } : { t: 'box', ok: false, say: `This one is for ${cur.pm.get(by)[1]}` };
   }
@@ -479,6 +482,7 @@ function hud() {
   if (shopping) shopHud(p[8]); 
   ammoShown = priv.ammo; if (p[5] < hpWas) pain = 1; hpWas = p[5];
   const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = myGun(p[6]), dead = !!p[7], skip = cur.host === myId && cur.p.length > 1 && !cur.go ? '. Press N to start now' : ''; // alone, T does the same
+  [2, 3, 5].forEach((k, i) => { const d = fxs[i]; d.hidden = !cur.fx[i]; text(d.lastChild, cur.fx[i]); isOn(d, 'low', cur.fx[i] <= 5); });
   // match
   text($('wave'), cur.ph === 'over' ? 'The car is wrecked' : `Wave ${cur.w}`);
   text($('sub'), prep ? `Starts in ${cur.tm}s` : cur.ph === 'wave' ? `${cur.left} left` : `${lv ? 'Back to the jungle' : 'New game'} in ${cur.tm}s`);
@@ -505,7 +509,7 @@ function hud() {
   const allFit = cur.pt.every((q) => q[2]); text($('goal').firstElementChild, allFit ? (prep ? 'Get in the car' : 'Clear the wave, then get in the car') : 'Fix the car');
   [...$('goal').lastElementChild.children].forEach((li, i) => { const [paid, cost, done] = cur.pt[i]; isOn(li, 'done', done); text(li.lastChild, done ? '✓' : paid ? `$${paid} of $${cost}` : `$${cost}`); });
   const tm = touch.on, safe = p[15] && cur.ph === 'wave' && !dead ? `Nothing can hurt you for ${p[15]}s` : '', aimed = mode === 'up' && !dead ? builds.get(aimTile()[1] * W + aimTile()[0]) : null, price = aimed && upCost(aimed.k, aimed.n);
-  const upSay = mode !== 'up' ? '' : !aimed ? 'Aim at a barricade to make it stronger' : !price ? (BUILDS[aimed.k].ups ? 'This barricade is as strong as it gets' : 'Only barricades can be upgraded') : `Upgrade ${aimed.n + 1} of ${BUILDS[aimed.k].ups.length}: $${price}${p[8] < price ? `, $${price - p[8]} short` : ''}`;
+  const upSay = mode !== 'up' ? '' : !aimed ? 'Aim at a barricade, turret or cannon to make it stronger' : !price ? `This ${BUILDS[aimed.k].name.toLowerCase()} is as strong as it gets` : `${BUILDS[aimed.k].name}, upgrade ${aimed.n + 1} of ${BUILDS[aimed.k].ups.length}: $${price}${p[8] < price ? `, $${price - p[8]} short` : ''}`;
   if (mode === 'up') text($('help'), upSay + (tm ? '' : '. Right click to cancel')); else if (safe && !mode) text($('help'), safe); else if (tm) text($('help'), mode === 'fix' ? 'Hold the button on a damaged building close to you' : mode === 'take' ? 'Pick up an undamaged building' : mode ? `${BUILDS[mode].name}: ${priv.stock[mode]} left` : prep && allFit ? 'The car is ready. Get in, or start the next wave' : prep ? `The shop is at the ${shopNow().gate} ${level.way}` : '');
   else text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})${skip}` : '');
   // money earned pops up next to the crosshair, adding up while you keep killing
@@ -514,6 +518,8 @@ function hud() {
   feed = feed.filter((f) => now - f.at < 7000); text($('feed'), (tm ? feed.slice(-3) : feed).map((f) => f.m).join('\n'));
 }
 
+$('got').onanimationend = () => { $('got').hidden = true; };
+const fxs = [2, 3, 5].map((k) => { const d = document.createElement('div'); d.innerHTML = DROP_ICONS[k] + '<b></b>'; d.title = DROPS[k].name; $('fx').append(d); return d; }); // the bonuses that run now
 // ---------- radar: whatever way I look is up ----------
 const compass = $('compass').getContext('2d'), radar = $('radar').getContext('2d'), rmap = document.createElement('canvas');
 function drawMap() {
@@ -529,7 +535,8 @@ function drawRadar(s) {
   c.fillStyle = '#ffb52e'; for (const i of builds.keys()) c.fillRect((i % W) * T + 5, Math.floor(i / W) * T + 5, 30, 30);
   const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
   for (const z of s.zombies) dot(z.x, z.y, z.type === 2 ? 26 : 16, z.type === 4 ? '#ff5fd0' : '#ff3b28'); for (const p of s.players) if (!p.me && !p.dead) dot(p.x, p.y, 20, View.color(p.id));
-  const b = level.boxes[cur.bx.findIndex((q) => q[0] !== 3)]; if (b) { const dx = b.x - s.x, dy = b.y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 34, '#170b26'); dot(s.x + dx * f, s.y + dy * f, 25, '#b07cff'); } // the mystery box that works now, kept on the edge when far away
+  for (const d of cur.d) if (d[4] > 6 || s.now % 500 < 300) { dot(d[2], d[3], 30, '#0b2a12'); dot(d[2], d[3], 22, '#5dff7a'); }
+  for (let i = 0; i < 4; i++) if (cur.bx[i][0] !== 3) { const b = level.boxes[i]; const dx = b.x - s.x, dy = b.y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 34, '#170b26'); dot(s.x + dx * f, s.y + dy * f, 25, '#b07cff'); } // the mystery box that works now, kept on the edge when far away
   for (const p of s.players) { const t = (s.now - (helps.get(p.id) ?? -1e9)) / 3000; if (t < 1 && !p.me) { c.strokeStyle = `rgba(255,216,74,${1 - t})`; c.lineWidth = 14; c.beginPath(); c.arc(p.x, p.y, 30 + ((t * 3) % 1) * 130, 0, 7); c.stroke(); } } // someone called for help
   if (cur.ph === 'prep') { const dx = shopNow().x - s.x, dy = shopNow().y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 44, '#1b1204'); dot(s.x + dx * f, s.y + dy * f, 32, '#ffb52e'); } // the shop, kept on the edge when far away
   c.restore();
@@ -575,7 +582,7 @@ function frame(now) {
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }
-    scene.boxes = cur.bx.map(([state, gun, left]) => ({ state, gun, left })); const inside = cur.p.find((q) => q[17]); scene.packing = inside && { gun: inside[6] }; scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
+    scene.drops = cur.d; scene.boxes = cur.bx.map(([state, gun, left]) => ({ state, gun, left })); const inside = cur.p.find((q) => q[17]); scene.packing = inside && { gun: inside[6] }; scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
     snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene); if (touch.on) touchHud(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('board').hidden = !keys.Tab; $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);

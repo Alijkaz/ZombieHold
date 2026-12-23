@@ -14,13 +14,15 @@ Set `PORT` to use another port. Players pick a server from the list or create on
 
 **Zombies** dig themselves out of the ground around the gates. Now and then a hurt one loses its legs and crawls on, more often after a grenade or a shot in the legs. Every wave pays more than the one before (`pay` in `js/shared.js`). Every fourth wave there are only **clowns**: they come screaming at you and blow themselves up on the first thing they reach. Shoot them on the way, they go off among each other too. When you die you come back after a while, and nothing can hurt you for the first 3 seconds.
 
+**Drops**: a zombie you kill can leave something glowing green. Walk over it and everyone gets it: Max Ammo, Kaboom (kills every zombie), Insta-Kill, Double Money, Carpenter (repairs what you built) or Fire Sale (every mystery box works, for $10). They lie there for 28 seconds and blink at the end. The last clown of a clown wave always leaves Max Ammo.
+
 **Between waves** press `T` when you're ready; the wave starts when everyone is, or when the time is up. The host (whoever has been on the server longest, so normally its creator) can start it right away with `N`.
 
 **The shopkeeper** sets up a stall at another way in after each wave (yellow dot on the radar, and on the compass). Press `B` there to buy car parts, buildings and grenades, or to sell buildings you carry. During a wave the shop is closed. Hold `Q` for the build wheel (place, repair, pick up) and press `G` to throw a grenade. Damage stays between waves; repairs are free and four times faster between waves. When you drive on, buildings that still stand come along.
 
 You can climb onto turrets, cannons and the car: jump at them. Zombies next to you can still grab your legs, crawlers can't.
 
-**Barricades** cost $15 and can be upgraded three times where they stand ($20, $25, $30): look at one and press `F`, or use the build wheel. This works during waves too.
+**Barricades** cost $15 and can be upgraded three times where they stand ($20, $25, $30): look at one and press `F`, or use the build wheel. **Turrets** ($150, $250, $400) and **cannons** ($350, $500, $750) too: more damage, faster, further and tougher. This works during waves too.
 
 **Chat** with `Enter`; everyone on the server can read it. Hold `V` to talk to players near you.
 
@@ -47,6 +49,7 @@ Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minut
 - `js/art.js`: models of zombies, trees and buildings
 - `js/car.js`: the car with its trunk, and smoke
 - `js/box.js`: the mystery boxes
+- `js/drops.js`: what zombies leave behind
 - `js/drive.js`, `js/story.js`: the film between levels, and the words of the story
 - `icons/`: the game's icon. `icon.svg` is the source; the PNGs are the same picture with square corners
 - `server.js`: static files, server list, limits and WebSockets

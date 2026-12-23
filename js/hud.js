@@ -19,6 +19,15 @@ export const GUN_ICONS = [
   path('M8 10h26l1-6h5l1 6h42l1-6h4l1 6h2v3h20v5H91v3h-6l4 14h-9l-4-10a10.5 10.5 0 1 1-19-5h-5l2 13h-9l-4-13H30L16 31H8zM66.5 19.5a7 7 0 1 0 .1 0zM66.5 24a2.5 2.5 0 1 1-.1 0zM50 13v3h12v-3z', 'fill-rule="evenodd"'),
   path('M7 11h30V8h2V5h4v3h18l2 2h5l2-5h12v3H72l-1 2h23V5h4v5h20v4H95v3l5 18h-4l-5-17-1 0-5 17h-4l5-17v-1H72v3h-3v17H50V20h-2l2 14h-8l-5-14h-5L18 30H7zM53 23v2h13v-2zM75 11.5V13h16v-1.5z', 'fill-rule="evenodd"'),
 ].map((d, i) => (window.S.GUNS[i].hand ? svg(120, 40, d).replace('0 0 120', '25 0 70') : svg(120, 40, d)));
+// 40 x 40, same order as DROPS
+export const DROP_ICONS = [
+  path('M5 17h30v18H5zM9 14V8l2.500-5L14 8v6zM17.500 14V8L20 3l2.500 5v6zM26 14V8l2.500-5L31 8v6zM10 23v3h20v-3z', 'fill-rule="evenodd"'),
+  path('M20 2a16 16 0 1 0 .1 0zM20 15l-4.500-8a13 13 0 0 1 9 0zM23 18h9.500a13 13 0 0 1-4.500 8.500zM17 18H7.500a13 13 0 0 0 4.500 8.500zM20 16.500a2 2 0 1 1-.1 0z', 'fill-rule="evenodd"'),
+  path('M20 3C10 3 5 9 5 17c0 5 2 8 6 10v6h4v-4h3v4h4v-4h3v4h4v-6c4-2 6-5 6-10C35 9 30 3 20 3zM13 14a4 4 0 1 1-.1 0zM27 14a4 4 0 1 1-.1 0zM20 21l2.500 4h-5z', 'fill-rule="evenodd"'),
+  `<text x="20" y="31" text-anchor="middle" font-size="31" font-weight="700">2x</text>`,
+  path('M6 6h20l8 6-3 5-6-4h-3v23h-7V13H6z'),
+  path('M4 20L20 4h15v15L19 35zM28 8.500a3 3 0 1 0 .1 0z', 'fill-rule="evenodd"'),
+].map((d) => svg(40, 40, d));
 // 40 x 40
 export const NADE_ICON = svg(40, 40, path('M17 6h8v4h5l4 9-3 1-3-6h-3v1a11.5 11.5 0 1 1-8 0z') + line('M15 9.5a3.5 3.5 0 1 1-1-5', 2));
 export const BUILD_ICONS = {
