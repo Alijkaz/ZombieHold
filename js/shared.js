@@ -186,7 +186,7 @@
     };
   }
   const crowd = (players) => 1 + 0.6 * (Math.max(1, players) - 1); // more players: more zombies, and dearer car parts
-  const pay = (wave) => 1 + 0.5 * (wave - 1); // each wave adds 50% of what the first one pays, for kills and for clearing it
+  const pay = (wave) => 1.1 * (1 + 0.5 * (wave - 1)); // for kills and for clearing a wave: 1.1 = 10% extra on everything, and each wave adds 50% of what the first one pays
   const partCost = (part, players) => Math.round((part.cost * crowd(players)) / 10) * 10;
 
   // push a circle out of every solid tile it overlaps
