@@ -30,6 +30,7 @@ const GUNS = [
     mag: [box(9, 8, 6, 2, -6, -6, '#58623f'), box(9.4, 1, 6.4, 2, -2, -6, D), box(2, 1.6, 4, 2, -1, -4, BRASS)], left: [5, 6.4, 0], hold: [2, -10, -6], m: 37, sight: 8,
   },
 ];
+export const gunGeometry = (i) => { const g = GUNS[i]; return model([...g.body, ...(g.slide || []), ...(g.spin || []), ...(i === 2 ? [] : g.mag)]); }; // the whole gun in one piece, for the wall
 const FIRE = [ // back = recoil push, up = muzzle climb
   { back: 2.4, up: 0.13 }, { back: 1.2, up: 0.03 }, { back: 5, up: 0.24 }, { back: 1.8, up: 0.045 }, { back: 1, up: 0.02 },
 ];

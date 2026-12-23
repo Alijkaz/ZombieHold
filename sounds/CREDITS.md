@@ -48,8 +48,7 @@ All recordings come from Freesound and are released under **CC0 1.0 (public doma
 | `wood1`, `wood2` | Outside Hammer by sgrowe | https://freesound.org/people/sgrowe/sounds/342542/ |
 | `cash` | Cash Register Purchase by Zott820 | https://freesound.org/people/Zott820/sounds/209578/ |
 | `siren` | air_raid.R.wav by torn.rugged.audio.35 | https://freesound.org/people/torn.rugged.audio.35/sounds/45933/ |
-| `hum` | Low Frequency Humming Noise by JoeDinesSound | https://freesound.org/people/JoeDinesSound/sounds/72091/ |
 | `night` | Crickets and a Light Wind by JoelMcDaniel | https://freesound.org/people/JoelMcDaniel/sounds/829764/ |
 
-Processing: made from the Freesound previews, cut to single events, faded, peak-normalized and converted to mono MP3. `hum` and `night` are seamless loops stored twice in a row; the game loops the middle so encoder padding is never heard.
+Processing: made from the Freesound previews, cut to single events, faded, peak-normalized and converted to mono MP3. `night` is a seamless loop stored twice in a row; the game loops the middle so encoder padding is never heard.
 The hit marker tick and the heartbeat are synthesized in `js/sound.js`.

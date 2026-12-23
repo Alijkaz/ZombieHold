@@ -1,14 +1,17 @@
 import { View } from './view.js';
 import { Sound, GUN_SOUND } from './sound.js';
 import { Voice } from './voice.js';
-import { Wheel, GUN_ICONS, NADE_ICON, BUILD_ICONS, drawCompass } from './hud.js';
+import { Wheel, GUN_ICONS, NADE_ICON, BUILD_ICONS, PART_ICONS, drawCompass } from './hud.js';
+import { STORY, lineAt } from './story.js';
 const S = window.S;
-const { T, W, H, DT, PLAYER, CORE, SHOP, SHOPS, FIX, GUNS, BUILDS, NADE, THROW } = S;
+const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, BUILDS, NADE, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
 const DELAY = 130; // others are drawn this many ms in the past, so there are always two snapshots to blend
 
+let lv = 0, level = LEVELS[0], filmAt = 0, arrivedAt = -1e9; // the place we're in, when the film and when this place began
+const shopNow = () => level.shops[cur.sh];
 let ws = null, myId = 0, snaps = [], cur = null, offset = null;
 let me = null, prev = null, seq = 0, pending = [], priv = null;       // my predicted position + inputs the server hasn't confirmed
 let builds = new Map(), mode = null, feed = [], acc = 0, last = performance.now();
@@ -17,8 +20,8 @@ const look = { a: -Math.PI / 2, v: 0 };                              // yaw (sam
 let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0, bite = 0, biteAt = null, sens = 1, shopping = false, soft = false, pausedAt = 0; // shopping = the shop menu is open, soft = playing while the browser hasn't given us the mouse (yet)
 const locked = () => !shopping && (document.pointerLockElement === cv || soft || !!window.ZH.free);
 const note = (m) => { feed.push({ m, at: performance.now() }); if (feed.length > 6) feed.shift(); };
-const solid = (x, y) => { if (S.mapSolid(x, y) || (cur && S.shopTile(cur.sh, x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
-const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : 0; } };
+const solid = (x, y) => { if (level.solid(x, y) || (cur && level.shopTile(cur.sh, x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
+const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : level.isWet(x, y) ? PLAYER.wade : 0; }, wet: (x, y) => level.isWet(x, y) };
 const snd = new Sound(), helps = new Map(); // helps = who shouted when, for the radar
 const send = (o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 
@@ -28,7 +31,7 @@ const voice = new Voice(snd, (b) => { if (ws && ws.readyState === 1 && ws.buffer
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 $('name').value = store.get('zh-name') || '';
 const link = (id) => { const u = new URL(location.href); u.search = id ? '?server=' + id : ''; history.replaceState(null, '', u); }; // the address bar is the invite link
-let leaving = false, listed = [], target = null, invited = new URLSearchParams(location.search).get('server'), listKey = '';
+let partsKey = '', leaving = false, listed = [], target = null, invited = new URLSearchParams(location.search).get('server'), listKey = '';
 function connect(hello) { // hello = join or create message
   if (ws || !view) return;
   const name = $('name').value.trim() || 'Survivor'; store.set('zh-name', name); $('err').textContent = 'Connecting...'; leaving = false;
@@ -37,7 +40,7 @@ function connect(hello) { // hello = join or create message
   ws.onopen = () => send({ ...hello, name });
   ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
-    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = soft = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
+    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = soft = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; snd.engine(0, 0); snd.rain(0); $('story').hidden = true; $('fade').style.opacity = 0; document.body.classList.remove('film'); if (view) { view.clear(); goTo(0); }
     $('menu').hidden = false; $('hud').hidden = true;
     $('err').textContent = leaving ? '' : ev.code === 4000 ? ev.reason : 'Connection lost. If your server is still listed, you can rejoin it.'; if (leaving) link('');
     refresh();
@@ -72,6 +75,7 @@ $('leave').onclick = () => { leaving = true; if (ws) ws.close(); };
 document.addEventListener('visibilitychange', refresh);
 setInterval(refresh, 3000);
 
+function goTo(i) { if (lv !== i) { lv = i; level = LEVELS[i]; drawMap(); listParts(); } view.setLevel(i); partsKey = ''; }
 function onMessage(m) {
   if (m.t === 'hi') {
     myId = m.id; $('menu').hidden = true; $('hud').hidden = false; page('settings', false); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
@@ -81,6 +85,9 @@ function onMessage(m) {
   if (m.t !== 's') return;
   const now = performance.now(), o = now - m.time;
   offset = offset === null || Math.abs(o - offset) > 1000 ? o : Math.min(o, offset + 0.3); // follow the fastest packets
+  const was0 = cur; if (!cur || m.lv !== lv || (cur.ph === 'drive' && m.ph === 'prep')) { snaps = []; goTo(m.lv); arrivedAt = now; if (m.ph === 'prep') look.a = Math.atan2(CORE.y - m.me.y, CORE.x - m.me.x); } // somewhere new
+  if (m.ph === 'drive' && (!was0 || was0.ph !== 'drive')) { filmAt = now - Math.max(0, level.drive - m.tm) * 1000; view.film.start(level, lv === LEVELS.length - 1); closeWheel(true); mode = null; }
+  const fitted = m.pt.map((q) => !!q[2]).join(); if (fitted !== partsKey) { partsKey = fitted; view.setParts(m.pt.map((q) => !!q[2])); }
   m.zm = new Map(m.z.map((z) => [z[0], z])); m.pm = new Map(m.p.map((p) => [p[0], p])); m.nm = new Map(m.n.map((n) => [n[0], n]));
   snaps.push(m); if (snaps.length > 30) snaps.shift();
   cur = m; priv = m.me;
@@ -120,8 +127,11 @@ function onEvent(e) {
   else if (k === 'bounce') snd.play('bounce', { x: e[1], y: e[2], h: e[3] });
   else if (k === 'throw') { if (e[1] !== myId) { const p = cur.pm.get(e[1]); if (p) snd.play('toss', { x: p[2], y: p[3], h: 40 }); } }
   else if (k === 'hurt') view.hurt(...e.slice(1));
-  else if (k === 'die') { view.die(...e.slice(1)); const r = [1, 1.2, 0.7][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
+  else if (k === 'die') { view.die(...e.slice(1)); const r = [1, 1.2, 0.7, 0.85][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
+  else if (k === 'pop') { view.pop(e[1], e[2]); snd.play('blast', { x: e[1], y: e[2], h: 20, v: 0.5, r: 1.35 }); snd.play('chomp', { x: e[1], y: e[2], r: 0.6 }); }
+  else if (k === 'fit') { snd.play('metal', { x: CORE.x, y: CORE.y, v: 1.5 }); snd.play('hammer', { delay: 0.25 }); }
+  else if (k === 'buy') { const p = cur.pm.get(e[1]); snd.play('rifle_rack', e[1] === myId ? {} : p ? { x: p[2], y: p[3] } : {}); if (e[1] === myId) snd.play('cash'); }
   else if (k === 'core') { view.quake(CORE.x, CORE.y, 0.3); snd.play('core', CORE); }
   else if (k === 'hit') {
     const at = { x: e[2], y: e[3], h: e[6] }; snd.play(e[4] ? 'skull' : 'flesh', at); if (!e[5]) snd.play('zhurt', at);
@@ -153,7 +163,7 @@ const setMode = (m) => {
   mode = mode === m ? null : m; if (BUILDS[mode]) lastBuild = mode; hud();
 };
 addEventListener('keydown', (e) => {
-  if (!me || e.metaKey || e.altKey) return;
+  if (!me || e.metaKey || e.altKey) return; if (cur.ph === 'drive' && !['Escape', 'KeyT', 'KeyM', 'KeyV'].includes(e.code) && $('pause').hidden) return;
   if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
   if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { if ($('settings').hidden) resume(); else page('settings', false); } return; }
   if (e.code === 'Escape') { if (!e.repeat) pause(); return; }
@@ -168,6 +178,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyH') send({ t: 'help' });
   else if (e.code === 'KeyG') toss();
   else if (e.code === 'KeyB') openShop();
+  else if (e.code === 'KeyE') use();
   else if (e.code === 'KeyV') voice.press(true);
   else if (e.code === 'KeyM') snd.mute();
 });
@@ -219,10 +230,10 @@ addEventListener('wheel', (e) => { // next / previous gun I own
 addEventListener('contextmenu', (e) => e.preventDefault());
 let tossed = 0;
 function toss() {
-  const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || now - tossed < THROW.wait * 1000) return;
+  const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || cur.ph === 'drive' || now - tossed < THROW.wait * 1000) return;
   if (!priv.nades) { note('You have no grenades left. The shop sells them between waves'); hud(); return; } tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v }); view.gun.toss(); snd.play('pin'); hud(); snd.play('toss', { delay: 0.12 });
 }
-function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't own the ${GUNS[i].name.toLowerCase()}. The shop sells it between waves`); hud(); } else if (GUNS[i]) { mode = null; gunsAt = performance.now(); send({ t: 'gun', i }); hud(); } }
+function pickGun(i) { if (GUNS[i] && !priv.guns[i]) { note(`You don't have the ${GUNS[i].name}. It hangs on a wall somewhere`); hud(); } else if (GUNS[i]) { mode = null; gunsAt = performance.now(); send({ t: 'gun', i }); hud(); } }
 let gunsAt = -1e9; // when I last switched: the list of my guns shows for a moment
 // ground point under the crosshair, kept within building range
 function groundAim() {
@@ -239,7 +250,7 @@ const damaged = (b) => b.hp < BUILDS[b.k].hp;
 
 const viewTime = () => performance.now() - offset - DELAY; // server time of what's on screen
 function step() { // one fixed 30 Hz input step: predict locally, tell the server
-  const on = locked(), mine = cur.pm.get(myId), alive = mine && !mine[7], fire = on && !mode && !wheel.isOpen && (mouse.down || mouse.clicked) ? 1 : 0;
+  const on = locked() && cur.ph !== 'drive', mine = cur.pm.get(myId), alive = mine && !mine[7], fire = on && !mode && !wheel.isOpen && (mouse.down || mouse.clicked) ? 1 : 0;
   let k = !on ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) | (keys.KeyS || keys.ArrowDown ? 2 : 0) | (keys.KeyA || keys.ArrowLeft ? 4 : 0) | (keys.KeyD || keys.ArrowRight ? 8 : 0);
   if (on && (keys.ControlLeft || keys.ControlRight || keys.KeyC)) k |= 32; else if ((keys.ShiftLeft || keys.ShiftRight) && k & 1 && !(k & 2) && !fire && !mouse.aim) k |= 16;
   if (on && keys.Space) k |= 64;
@@ -254,8 +265,9 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   if (fire && alive && gunCd <= 0 && ammoShown > 0 && !priv.rl && cur.ph !== 'over') {
     const g = GUNS[mine[6]]; gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); snd.play(GUN_SOUND[mine[6]]); if (mine[6] === 2) snd.play('hull', { delay: 0.75 }); else snd.play('casing', { delay: 0.45 + Math.random() * 0.15 }); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
   }
+  if (fire && alive && mouse.clicked && !priv.ammo && !priv.rl) snd.play('dry'); // empty, and no bullets left to load
   mouse.clicked = false; prev = { ...me }; stance = k;
-  if (alive) { const fall = me.vz; S.movePlayer(me, k, look.a, world); if (fall < -120 && me.vz === 0) { land = 1; snd.play('land'); } else if (fall === 0 && me.vz > 100) snd.foot(me.x, me.y, 1.2, false); pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
+  if (alive) { const fall = me.vz; S.movePlayer(me, k, look.a, world); if (fall < -120 && me.vz === 0) { land = 1; snd.play('land'); } else if (fall === 0 && me.vz > 100) snd.foot(me.x, me.y, 1.2, false, level); pending.push(i); if (pending.length > 60) pending.shift(); } else pending = [];
   send(i);
 }
 const heard = new Map(); // last shot heard per teammate
@@ -273,10 +285,10 @@ let cashWas = null, gain = 0, gainAt = -1e9, gunShown = -1; const squad = new Ma
 const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
 
 // ---------- shop ----------
-const atShop = () => !!cur && cur.ph === 'prep' && !!me && Math.hypot(me.x - SHOPS[cur.sh].x, me.y - SHOPS[cur.sh].y) <= SHOP.range;
+const atShop = () => !!cur && cur.ph === 'prep' && !!me && Math.hypot(me.x - shopNow().x, me.y - shopNow().y) <= SHOP.range;
 function openShop() {
   if (shopping || !locked()) return;
-  if (!atShop()) { note(cur.ph === 'prep' ? `The shopkeeper is at the ${SHOPS[cur.sh].gate} gate` : 'The shop opens when the wave is over'); hud(); return; }
+  if (!atShop()) { note(cur.ph === 'prep' ? `The shopkeeper is at the ${shopNow().gate} ${level.way}` : 'The shop opens when the wave is over'); hud(); return; }
   shopping = true; soft = false; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
 }
 function closeShop() {
@@ -284,28 +296,49 @@ function closeShop() {
   resume();
 }
 $('shopdone').onclick = closeShop; $('shop').onclick = (e) => { if (e.target === $('shop')) closeShop(); };
+// ---------- things you use with E: guns on walls, the car ----------
+const near = () => { // what E does right here
+  if (!me || !cur || !priv || cur.ph === 'over' || cur.ph === 'drive' || cur.pm.get(myId)[7]) return null; const p = cur.pm.get(myId), i = level.gunAt(me);
+  if (i >= 0) { const k = level.guns[i].gun, g = GUNS[k], own = priv.guns[k], cost = own ? g.refill : g.cost, full = own && priv.spare[k] >= g.spare; return { t: 'wall', ok: !full && p[8] >= cost, say: full ? `${g.name} ammo is full` : `${g.name}${own ? ' ammo' : ''}, $${cost}${p[8] < cost ? ` ($${cost - p[8]} short)` : ''}` }; }
+  if (cur.ph === 'prep' && S.carDist(me) <= CORE.reach && cur.pt.every((q) => q[2])) { const n = cur.p.filter((q) => q[14]).length; return { t: 'board', ok: true, say: p[14] ? `Get out again. ${n}/${cur.p.length} are in` + (cur.go ? `, leaving in ${cur.go}s` : '') : cur.p.length > 1 ? `Get in and leave (${n}/${cur.p.length} are in)` : 'Get in and leave' }; }
+  return null;
+};
+function use() { const n = locked() && near(); if (n) { if (n.ok) send({ t: n.t }); else { snd.play('dry'); note(n.say); hud(); } } }
 // One card per thing. state gives { n: how many you carry, full: can't hold more }
-const goods = [], best = (f) => Math.max(...GUNS.map(f)), power = (g) => g.dmg * g.pellets;
-const GUN_STATS = [['Damage', power], ['Fire rate', (g) => g.rate], ['Range', (g) => g.range], ['Magazine', (g) => g.mag]].map(([n, f]) => [n, f, best(f)]);
+const goods = [];
 function addGoods(title, items) {
   const box = document.createElement('section'), make = (tag, c, to, t = '') => { const e = document.createElement(tag); if (c) e.className = c; e.textContent = t; to.append(e); return e; }; $('goods').append(box); make('h3', '', box, title);
-  for (const { d, icon, gun, buy, sell, state } of items) {
-    const card = make('div', gun ? 'card gun' : 'card', box), top = make('div', 'name', card); make('b', '', top, d.name); const have = make('span', '', top), stage = make('div', 'stage', card); stage.innerHTML = icon;
-    if (gun) { const dl = make('dl', '', card); for (const [n, f, max] of GUN_STATS) { make('dt', '', dl, n); make('i', '', make('dd', '', dl)).style.width = Math.sqrt(f(d) / max) * 100 + '%'; } } // square root, so small numbers stay visible
-    else make('p', '', card, d.info);
+  for (const { d, icon, buy, sell, state } of items) {
+    const card = make('div', 'card', box), top = make('div', 'name', card); make('b', '', top, d.name); const have = make('span', '', top), stage = make('div', 'stage', card); stage.innerHTML = icon;
+    make('p', '', card, d.info);
     const acts = make('div', 'acts', card), btn = (label, to, t, click) => { const b = make('button', '', to, t); b.type = 'button'; b.setAttribute('aria-label', `${label} ${d.name}`); b.onclick = click; return b; };
     const buys = [1, ...(d.bulk ? [d.bulk] : [])].map((n) => ({ n, cost: d.cost * n, b: btn(n > 1 ? `Buy ${n}` : 'Buy', acts, '', () => buy(n)) }));
-    goods.push({ d, gun, card, have, state, buys, back: sell && btn('Sell', stage, `Sell $${Math.round(d.cost * SHOP.refund)}`, sell) });
+    goods.push({ d, card, have, state, buys, back: sell && btn('Sell', stage, `Sell $${Math.round(d.cost * SHOP.refund)}`, sell) });
   }
 }
-addGoods('Weapons', GUNS.map((d, k) => ({ d, icon: GUN_ICONS[k], gun: true, buy: () => send({ t: 'buy', c: 'gun', k }), state: () => ({ n: +priv.guns[k], full: priv.guns[k] }) })).filter((g) => g.d.cost));
+// Car parts: everyone pays towards the same ones, bit by bit or at once
+const parts = [], partBox = document.createElement('section'); $('goods').append(partBox);
+function listParts() {
+  partBox.textContent = ''; parts.length = 0; const h = document.createElement('h3'); h.textContent = 'Car parts'; partBox.append(h);
+  level.parts.forEach((d, i) => {
+    const card = document.createElement('div'); card.className = 'card part'; card.innerHTML = `<div class="name"><b></b><span></span></div><div class="stage">${PART_ICONS[d.id]}</div><p></p><div class="bar"><i></i></div><div class="acts"><button type="button"></button><button type="button"></button></div>`; partBox.append(card);
+    const [b1, b2] = card.querySelectorAll('button'); card.querySelector('b').textContent = d.name; card.querySelector('p').textContent = d.info; b1.onclick = () => send({ t: 'pay', i }); b2.onclick = () => send({ t: 'pay', i, all: true }); b1.setAttribute('aria-label', `Pay $50 towards the ${d.name}`);
+    parts.push({ card, have: card.querySelector('span'), bar: card.querySelector('.bar i'), b1, b2 });
+  });
+  $('goal').lastElementChild.innerHTML = level.parts.map((d) => `<li><span>${d.name}</span><b></b></li>`).join('');
+}
+listParts();
 addGoods('Supplies', [...Object.keys(BUILDS).map((k) => ({ d: BUILDS[k], icon: BUILD_ICONS[k], buy: (n) => send({ t: 'buy', c: 'build', k, n }), sell: () => send({ t: 'sell', k }), state: () => ({ n: priv.stock[k], full: priv.stock[k] >= SHOP.stack }) })),
   { d: NADE, icon: NADE_ICON, buy: (n) => send({ t: 'buy', c: 'nade', n }), state: () => ({ n: priv.nades, full: priv.nades >= NADE.carry }) }]);
 function shopHud(cash) {
   text($('shopcash'), '$' + cash); text($('shoptime'), `${cur.tm}s`); isOn($('shoptime'), 'soon', cur.tm <= 10); // zombies come out of the gate next to you
+  parts.forEach((x, i) => {
+    const [paid, cost, done] = cur.pt[i], left = Math.max(0, cost - paid); isOn(x.card, 'owned', done); text(x.have, done ? 'Fitted' : `$${paid} of $${cost}`); x.bar.style.width = (done ? 1 : paid / cost) * 100 + '%';
+    text(x.b1, 'Pay $50'); x.b1.hidden = done || left <= 50; x.b1.disabled = cash < 50; text(x.b2, done ? 'On the car' : `Pay $${left}`); x.b2.disabled = done || cash < left; isOn(x.b2, 'short', !done && cash < left);
+  });
   for (const g of goods) {
-    const s = g.state(); text(g.have, g.gun ? '' : `You have ${s.n}`); isOn(g.card, 'owned', g.gun && s.n);
-    for (const x of g.buys) { x.b.disabled = s.full || cash < x.cost; text(x.b, s.full ? (g.gun ? 'Owned' : 'Full') : x.n > 1 ? `${x.n} for $${x.cost}` : cash < x.cost && g.buys.length < 2 ? `$${x.cost - cash} short` : `$${x.cost}`); isOn(x.b, 'short', !s.full && cash < x.cost); }
+    const s = g.state(); text(g.have, `You have ${s.n}`);
+    for (const x of g.buys) { x.b.disabled = s.full || cash < x.cost; text(x.b, s.full ? 'Full' : x.n > 1 ? `${x.n} for $${x.cost}` : cash < x.cost && g.buys.length < 2 ? `$${x.cost - cash} short` : `$${x.cost}`); isOn(x.b, 'short', !s.full && cash < x.cost); }
     if (g.back) g.back.hidden = !s.n;
   }
 }
@@ -313,14 +346,14 @@ function shopHud(cash) {
 function hud() {
   if (!cur || !priv) return; const p = cur.pm.get(myId); if (!p) return;
   if (BUILDS[mode] && !priv.stock[mode]) mode = null; // placed the last one
-  if (shopping) shopHud(p[8]); $('prompt').hidden = shopping || !atShop();
+  if (shopping) shopHud(p[8]); 
   ammoShown = priv.ammo; if (p[5] < hpWas) pain = 1; hpWas = p[5];
   const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = GUNS[p[6]], dead = !!p[7];
   // match
-  text($('wave'), cur.ph === 'over' ? 'Generator destroyed' : `Wave ${cur.w}`);
-  text($('sub'), prep ? `Starts in ${cur.tm}s` : cur.ph === 'wave' ? `${cur.left} left` : `New game in ${cur.tm}s`);
+  text($('wave'), cur.ph === 'over' ? 'The car is wrecked' : `Wave ${cur.w}`);
+  text($('sub'), prep ? `Starts in ${cur.tm}s` : cur.ph === 'wave' ? `${cur.left} left` : `${lv ? 'Back to the jungle' : 'New game'} in ${cur.tm}s`);
   $('core').style.width = (cur.core / CORE.hp) * 100 + '%'; isOn($('core'), 'low', cur.core < CORE.hp * 0.35);
-  text($('big'), cur.ph === 'over' ? `You held until wave ${cur.w}` : dead ? `Back in ${p[7]}` : '');
+  text($('big'), cur.ph === 'over' ? (lv ? 'You start again from where you broke down' : `You held until wave ${cur.w}`) : dead ? `Back in ${p[7]}` : '');
   // me and my squad
   text($('myname2'), p[1] + (voice.live ? ' 🔊' : '') + (prep && p[10] ? ' ✓' : '')); $('myname2').style.color = View.color(myId); text($('cash'), '$' + p[8]); text($('hpnum'), p[5]); $('hp').firstChild.style.width = p[5] + '%'; isOn($('hp'), 'low', p[5] < 35);
   for (const q of cur.p) {
@@ -331,12 +364,17 @@ function hud() {
   if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1], q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
   // weapon and equipment
   if (gunShown !== p[6]) { if (gunShown >= 0) gunsAt = now; gunShown = p[6]; $('gunicon').innerHTML = GUN_ICONS[p[6]]; }
-  text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), g.mag); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
+  text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), g.spare ? priv.spare[p[6]] : '∞'); isOn($('mag'), 'low', g.spare && !priv.spare[p[6]]); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
   isOn($('guns'), 'show', now - gunsAt < 2200); gunSlots.forEach((d, i) => { d.hidden = !priv.guns[i]; isOn(d, 'on', i === p[6]); });
   const qb = quickBuild(); setGear(0, BUILD_ICONS[qb], priv.stock[qb]); isOn(gear[0], 'on', !!mode); setGear(1, NADE_ICON, priv.nades);
   // hints
-  const low = !dead && !mode && !priv.rl && priv.ammo <= g.mag * 0.25; $('prompt').hidden = shopping || wheel.isOpen || !(atShop() || low); if (atShop()) { text($('pkey'), 'B'); text($('ptext'), 'Open shop'); } else { text($('pkey'), 'R'); text($('ptext'), 'Reload'); }
-  text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep ? `The shop is at the ${SHOPS[cur.sh].gate} gate until the wave starts. Press T when ready (${ready}/${cur.p.length})` : '');
+  const low = !dead && !mode && !priv.rl && priv.ammo <= g.mag * 0.25, more = !g.spare || priv.spare[p[6]] > 0, e = near(); let hint = null;
+  if (atShop()) hint = ['B', 'Open shop']; else if (e) hint = ['E', e.say]; else if (low && more) hint = ['R', 'Reload']; else if (low && !priv.ammo) hint = ['1', `No ammo. Buy more where the ${g.name} hangs`];
+  $('prompt').hidden = shopping || wheel.isOpen || !hint; if (hint) { text($('pkey'), hint[0]); text($('ptext'), hint[1]); isOn($('prompt'), 'no', e && hint[0] === 'E' && !e.ok); }
+  // what we're here for
+  const allFit = cur.pt.every((q) => q[2]); text($('goal').firstElementChild, allFit ? (prep ? 'Get in the car' : 'Clear the wave, then get in the car') : 'Fix the car');
+  [...$('goal').lastElementChild.children].forEach((li, i) => { const [paid, cost, done] = cur.pt[i]; isOn(li, 'done', done); text(li.lastChild, done ? '✓' : paid ? `$${paid} of $${cost}` : `$${cost}`); });
+  text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})` : '');
   // money earned pops up next to the crosshair, adding up while you keep killing
   if (cashWas !== null && p[8] > cashWas && !prep) { gain = now - gainAt < 1200 ? gain + p[8] - cashWas : p[8] - cashWas; gainAt = now; text($('gain'), '+$' + gain); } cashWas = p[8]; isOn($('gain'), 'show', now - gainAt < 1200 && !wheel.isOpen);
   feed = feed.filter((f) => now - f.at < 7000); text($('feed'), feed.map((f) => f.m).join('\n'));
@@ -344,8 +382,13 @@ function hud() {
 
 // ---------- radar: whatever way I look is up ----------
 const compass = $('compass').getContext('2d'), radar = $('radar').getContext('2d'), rmap = document.createElement('canvas');
-{ rmap.width = W * 8; rmap.height = H * 8; const g = rmap.getContext('2d'); g.fillStyle = '#26301f'; g.fillRect(0, 0, W * 8, H * 8); g.fillStyle = '#3b3a36'; g.fillRect(28 * 8, 0, 32, H * 8); g.fillRect(0, 18 * 8, W * 8, 32); g.fillRect(23 * 8, 16 * 8, 14 * 8, 64);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = S.map[y * W + x]; if (v) { g.fillStyle = ['', '#8b959a', '#7a4a3c', '#3f6a35', '#4fc3ff'][v]; g.fillRect(x * 8, y * 8, 8, 8); } } }
+function drawMap() {
+  rmap.width = W * 8; rmap.height = H * 8; const g = rmap.getContext('2d'), jungle = level.theme === 'jungle'; g.fillStyle = jungle ? '#1d2a1c' : '#26301f'; g.fillRect(0, 0, W * 8, H * 8); g.fillStyle = '#3b3a36'; for (const [x, y, w, h] of level.roads) g.fillRect(x * 8, y * 8, w * 8, h * 8);
+  g.lineCap = g.lineJoin = 'round'; for (const [l, w, c] of [...level.trails.map((l) => [l, level.trailWidth, '#4a3f2c']), ...(level.river ? [[level.river, level.riverWidth, '#2f5a68']] : [])]) { g.strokeStyle = c; g.lineWidth = w * 8; g.beginPath(); for (const [x, y] of l) g.lineTo(x * 8, y * 8); g.stroke(); }
+  g.fillStyle = '#7a6443'; for (const [x, y, w, h] of level.bridges) g.fillRect(x * 8, y * 8, w * 8, h * 8);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = level.map[y * W + x]; if (v) { g.fillStyle = ['', '#8b959a', '#7a4a3c', '#3f6a35', '#ffd08a', '#2c4d29'][v]; g.fillRect(x * 8, y * 8, 8, 8); } }
+}
+drawMap();
 function drawRadar(s) {
   const c = radar, R = 180, k = R / 700; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#141a14'; c.fillRect(0, 0, 360, 360); c.save();
   c.translate(R, R); c.rotate(-look.a - Math.PI / 2); c.scale(k, k); c.translate(-s.x, -s.y); c.drawImage(rmap, 0, 0, W * T, H * T);
@@ -353,20 +396,27 @@ function drawRadar(s) {
   const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
   for (const z of s.zombies) dot(z.x, z.y, z.type === 2 ? 26 : 16, '#ff3b28'); for (const p of s.players) if (!p.me && !p.dead) dot(p.x, p.y, 20, View.color(p.id));
   for (const p of s.players) { const t = (s.now - (helps.get(p.id) ?? -1e9)) / 3000; if (t < 1 && !p.me) { c.strokeStyle = `rgba(255,216,74,${1 - t})`; c.lineWidth = 14; c.beginPath(); c.arc(p.x, p.y, 30 + ((t * 3) % 1) * 130, 0, 7); c.stroke(); } } // someone called for help
-  if (cur.ph === 'prep') { const dx = SHOPS[cur.sh].x - s.x, dy = SHOPS[cur.sh].y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 44, '#1b1204'); dot(s.x + dx * f, s.y + dy * f, 32, '#ffb52e'); } // the shop, kept on the edge when far away
+  if (cur.ph === 'prep') { const dx = shopNow().x - s.x, dy = shopNow().y - s.y, f = Math.min(1, 620 / (Math.hypot(dx, dy) || 1)); dot(s.x + dx * f, s.y + dy * f, 44, '#1b1204'); dot(s.x + dx * f, s.y + dy * f, 32, '#ffb52e'); } // the shop, kept on the edge when far away
   c.restore();
   c.fillStyle = '#fff'; c.beginPath(); c.moveTo(R, R - 14); c.lineTo(R + 10, R + 10); c.lineTo(R, R + 5); c.lineTo(R - 10, R + 10); c.fill();
-  const to = (x, y, col, t) => ({ a: Math.atan2(y - s.y, x - s.x), c: col, t }), marks = [to(CORE.x, CORE.y, '#4fc3ff', 'GEN')]; if (cur.ph === 'prep') marks.push(to(SHOPS[cur.sh].x, SHOPS[cur.sh].y, '#ffb52e', 'SHOP'));
+  const to = (x, y, col, t) => ({ a: Math.atan2(y - s.y, x - s.x), c: col, t }), marks = [to(CORE.x, CORE.y, '#ffd08a', 'CAR')]; if (cur.ph === 'prep') marks.push(to(shopNow().x, shopNow().y, '#ffb52e', 'SHOP'));
   for (const p of s.players) if (!p.me && s.now - (helps.get(p.id) ?? -1e9) < 3000) marks.push(to(p.x, p.y, '#ff4a38', 'HELP')); drawCompass(compass, look.a, marks);
 }
 
 // ---------- frame ----------
 const mixAngle = (a, b, q) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * q;
+let told = '';
+function tell(scene, now) { // the film, and the words of the story
+  const film = !!me && !!cur && cur.ph === 'drive', t = (now - (film ? filmAt : arrivedAt)) / 1000, story = STORY[lv], line = !me ? '' : film ? lineAt(story.film, t) : t < 9 && cur.ph === 'prep' ? story.intro : '';
+  document.body.classList.toggle('film', film); $('fade').style.opacity = !me ? 0 : film ? Math.max(1 - t / 0.9, (t - level.drive + 1.6) / 1.4) : 1 - t / 1.6; const key = (film ? '' : level.name) + line; $('skip').hidden = !film; if (film) { const r = cur.p.filter((q) => q[10]).length; text($('skip'), `T to skip${cur.p.length > 1 ? ` (${r}/${cur.p.length})` : ''}`); }
+  if (told !== key) { told = key; $('story').hidden = !line; $('story').firstElementChild.textContent = film ? '' : level.name; $('story').lastElementChild.textContent = line; $('story').style.animation = 'none'; void $('story').offsetWidth; $('story').style.animation = ''; }
+  if (!film) return; const f = view.film; scene.film = { t, colors: cur.p.map((p) => View.color(p[0])) }; const revs = f.v / 640; f.sound = (k) => snd.play(k === 'bang' ? 'bang' : 'crash'); snd.engine(t < 0.7 || t > level.drive - 1.5 || (!f.final && t > 13.6) ? 0 : 0.4, t < 1.4 ? 0.25 : 0.2 + revs * 0.75 + Math.sin(t * 2) * 0.02); snd.rain(f.final ? 1 - revs * 0.6 : Math.min(1, Math.max(0, (t - 8) / 4)));
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.2, (now - last) / 1000)); last = now;
   if (me && cur) { acc += dt; while (acc >= DT) { acc -= DT; step(); } }
-  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', shop: cur ? SHOPS[cur.sh] : null, open: !!cur && cur.ph === 'prep', zombies: [], players: [], nades: [], builds, ghost: null };
+  const scene = { now, dt, x: CORE.x, y: CORE.y, a: now / 9000, v: -0.25, eye: 150, menu: !me, wave: !!cur && cur.ph === 'wave', level, shop: cur ? shopNow() : null, open: !!cur && cur.ph === 'prep', zombies: [], players: [], nades: [], builds, ghost: null };
   if (me && cur) {
     const f = acc / DT; scene.x = prev.x + (me.x - prev.x) * f; scene.y = prev.y + (me.y - prev.y) * f; scene.a = look.a; scene.v = look.v;
     // blend the two snapshots around render time
@@ -383,20 +433,21 @@ function frame(now) {
       const z = prev.z + (me.z - prev.z) * f, air = me.vz !== 0; land = Math.max(0, land - dt * 5);
       stand += ((mine[7] ? 9 : stance & 32 ? PLAYER.crouchEye : PLAYER.eye) - stand) * Math.min(1, dt * 14); feet += (z - feet) * Math.min(1, dt * (air ? 45 : 16)); // steps are smoothed, jumps follow closely
       eye = stand + feet; scene.air = air; scene.vz = me.vz; scene.land = land; scene.eye = eye; scene.players.push({ id: myId, me: true, x: scene.x, y: scene.y });
-      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = GUNS[mine[6]].reload; scene.missing = GUNS[mine[6]].mag - priv.ammo; scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode;
+      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = GUNS[mine[6]].reload; scene.missing = Math.min(GUNS[mine[6]].mag - priv.ammo, GUNS[mine[6]].spare ? priv.spare[mine[6]] : 99); scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode;
       if (mode && !mine[7]) {
         const [tx, ty] = aimTile(), x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = BUILDS[mode], has = builds.has(ty * W + tx);
-        scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= (mode === 'fix' ? FIX.range : PLAYER.buildRange) && (d ? S.canBuild(tx, ty) && !has && priv.stock[mode] > 0 : has && damaged(builds.get(ty * W + tx)) === (mode === 'fix')) };
+        scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= (mode === 'fix' ? FIX.range : PLAYER.buildRange) && (d ? level.canBuild(tx, ty) && !has && priv.stock[mode] > 0 : has && damaged(builds.get(ty * W + tx)) === (mode === 'fix')) };
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }
-    scene.core = CORE; snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene);
+    scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
+    snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('board').hidden = !keys.Tab; $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
     $('bite').style.opacity = bite; if (bite > 0) $('bite').style.transform = `rotate(${Math.atan2(biteAt[1] - me.y, biteAt[0] - me.x) - look.a}rad)`;
   }
-  view.draw(scene);
+  tell(scene, now); view.draw(scene);
 }
-window.ZH = { view, snd, voice, look, free: false, get me() { return me; }, get cur() { return cur; }, get shopping() { return shopping; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; } }; // for poking around in the console; free = play without mouse lock (tests)
+window.ZH = { view, snd, voice, look, free: false, get me() { return me; }, get cur() { return cur; }, get shopping() { return shopping; }, get myId() { return myId; }, get builds() { return builds; }, get eye() { return eye; }, get offset() { return offset; }, get level() { return level; } }; // for poking around in the console; free = play without mouse lock (tests)
 if (view) requestAnimationFrame(frame);
 refresh();
