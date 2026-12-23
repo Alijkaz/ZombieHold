@@ -5,7 +5,7 @@ import { Wheel, GUN_ICONS, NADE_ICON, BUILD_ICONS, PART_ICONS, drawCompass } fro
 import { Touch, TOUCH_ICONS } from './touch.js';
 import { STORY, lineAt } from './story.js';
 const S = window.S;
-const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, BUILDS, NADE, THROW } = S;
+const { T, W, H, DT, PLAYER, CORE, SHOP, LEVELS, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, NADE, THROW } = S;
 const $ = (id) => document.getElementById(id), cv = $('c');
 let view = null;
 try { view = new View(cv, matchMedia('(pointer: coarse)').matches); } catch (e) { console.error(e); $('err').textContent = 'Could not start 3D graphics. Turn on hardware acceleration (WebGL) in your browser and reload.'; $('new').disabled = true; }
@@ -19,6 +19,7 @@ let builds = new Map(), mode = null, feed = [], acc = 0, last = performance.now(
 const keys = {}, mouse = { down: false, clicked: false, aim: false };
 const look = { a: -Math.PI / 2, v: 0 };                              // yaw (same angle the server uses) and pitch
 let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0, bite = 0, biteAt = null, sens = 1, shopping = false, soft = false, pausedAt = 0; // shopping = the shop menu is open, soft = playing while the browser hasn't given us the mouse (yet)
+let typing = false; // the chat field is open
 const locked = () => !shopping && (document.pointerLockElement === cv || soft || !!window.ZH.free);
 const note = (m) => { feed.push({ m, at: performance.now() }); if (feed.length > 6) feed.shift(); };
 const solid = (x, y) => { if (level.solid(x, y) || (cur && level.shopTile(cur.sh, x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
@@ -32,7 +33,7 @@ const voice = new Voice(snd, (b) => { if (ws && ws.readyState === 1 && ws.buffer
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 $('name').value = store.get('zh-name') || '';
 const link = (id) => { const u = new URL(location.href); u.search = id ? '?server=' + id : ''; history.replaceState(null, '', u); }; // the address bar is the invite link
-let partsKey = '', leaving = false, listed = [], target = null, invited = new URLSearchParams(location.search).get('server'), listKey = '';
+let laugh = false, partsKey = '', leaving = false, listed = [], target = null, invited = new URLSearchParams(location.search).get('server'), listKey = '';
 // A lost connection keeps your place for a minute (HOLD in server.js). The key proves it's you, and survives a reload of this tab
 let spot = null, retryUntil = 0, heardAt = 0; try { spot = JSON.parse(sessionStorage.getItem('zh-spot')); } catch (e) {}
 const keep = (v) => { spot = v; try { if (v) sessionStorage.setItem('zh-spot', JSON.stringify(v)); else sessionStorage.removeItem('zh-spot'); } catch (e) {} };
@@ -42,10 +43,10 @@ function connect(hello) { // hello = join or create message
   const name = $('name').value.trim() || 'Survivor'; store.set('zh-name', name); $('err').textContent = hello.key ? 'Reconnecting...' : 'Connecting...'; leaving = false;
   const url = new URL('ws', location.href); url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'; url.search = ''; url.hash = '';
   const sock = (ws = new WebSocket(url)); heardAt = performance.now();
-  ws.onopen = () => send({ ...hello, name });
+  ws.onopen = () => send({ ...hello, name }); laugh = !hello.key;
   ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (ws !== sock) return; heardAt = performance.now(); if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
-    if (ws !== sock) return; const was = !!me; touch.reset(); awake(false);
+    if (ws !== sock) return; const was = !!me; touch.reset(); awake(false); closeChat(); $('chatlog').textContent = '';
     voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = soft = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; snd.engine(0, 0); snd.rain(0); $('story').hidden = true; $('fade').style.opacity = 0; document.body.classList.remove('film', 'playing'); if (view) { view.clear(); goTo(0); }
     $('menu').hidden = false; $('hud').hidden = true;
     if (leaving || ev.code === 4000 || ev.code === 4001) { if (hello.key && !leaving && ev.code === 4000 && spot) invited = spot.id; keep(null); retryUntil = 0; } else if (was && spot) retryUntil = performance.now() + 58000;
@@ -101,6 +102,7 @@ setInterval(refresh, 3000);
 function goTo(i) { if (lv !== i) { lv = i; level = LEVELS[i]; drawMap(); listParts(); } view.setLevel(i); partsKey = ''; }
 function onMessage(m) {
   if (m.t === 'hi') {
+    if (laugh && snd.ready) snd.ready.then(() => { if (ws) snd.play('laugh'); }); laugh = false; // welcome to the game. Not when only the connection came back
     myId = m.id; keep({ id: m.server, key: m.key }); retryUntil = 0; awake(true); if (touch.on && snd.ac) soft = true; for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('menu').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); page(null); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
     link(m.server); $('info').textContent = `Server: ${m.title}, ${m.mode}` + (m.pin ? `, PIN ${m.pin}` : '') + '.'; invite = { title: 'ZombieHold', text: `Join my ZombieHold server "${m.title}"` + (m.pin ? `, PIN ${m.pin}` : '') };
     return;
@@ -109,21 +111,21 @@ function onMessage(m) {
   const now = performance.now(), o = now - m.time;
   offset = offset === null || Math.abs(o - offset) > 1000 ? o : Math.min(o, offset + 0.3); // follow the fastest packets
   const was0 = cur; if (!cur || m.lv !== lv || (cur.ph === 'drive' && m.ph === 'prep')) { snaps = []; goTo(m.lv); arrivedAt = now; if (m.ph === 'prep') look.a = Math.atan2(CORE.y - m.me.y, CORE.x - m.me.x); } // somewhere new
-  if (m.ph === 'drive' && (!was0 || was0.ph !== 'drive')) { filmAt = now - Math.max(0, level.drive - m.tm) * 1000; view.film.start(level, lv === LEVELS.length - 1); closeWheel(true); mode = null; }
+  if (m.ph === 'drive' && (!was0 || was0.ph !== 'drive')) { filmAt = now - Math.max(0, level.drive - m.tm) * 1000; view.film.start(level, lv === LEVELS.length - 1); closeWheel(true); closeChat(); mode = null; }
   const fitted = m.pt.map((q) => !!q[2]).join(); if (fitted !== partsKey) { partsKey = fitted; view.setParts(m.pt.map((q) => !!q[2])); }
   m.zm = new Map(m.z.map((z) => [z[0], z])); m.pm = new Map(m.p.map((p) => [p[0], p])); m.nm = new Map(m.n.map((n) => [n[0], n]));
   snaps.push(m); if (snaps.length > 30) snaps.shift();
   cur = m; priv = m.me;
   if (m.b) {
-    const old = builds; builds = new Map(m.b.map(([i, k, hp, o]) => [i, { k, hp, o }]));
+    const old = builds; builds = new Map(m.b.map(([i, k, hp, o, n]) => [i, { k, hp, o, n }]));
     if (snaps.length > 1) { // hear things being built, picked up and chewed on
       const at = (i) => ({ x: ((i % W) + 0.5) * T, y: (Math.floor(i / W) + 0.5) * T, h: 15 });
       for (const [i, b] of builds) { const o = old.get(i); if (!o) snd.play(b.k === 'wall' ? 'hammer' : 'metal', at(i)); else if (b.hp > o.hp) { if (now - (hammered.get(i) ?? -1e9) > 330) { hammered.set(i, now); snd.play('hammer', at(i)); } } else if (b.hp < o.hp) snd.play(b.k === 'wall' ? 'wood' : 'metal', { ...at(i), key: i }); }
-      for (const [i, b] of old) if (!builds.has(i) && b.hp > BUILDS[b.k].hp * 0.4) snd.play('metal', { ...at(i), r: 0.8 });
+      for (const [i, b] of old) if (!builds.has(i) && b.hp > buildHp(b.k, b.n) * 0.4) snd.play('metal', { ...at(i), r: 0.8 });
     }
   }
   if (snaps.length > 1) {
-    const was = snaps[snaps.length - 2]; if (was.ph !== m.ph) { if (m.ph === 'wave') snd.play('siren'); else if (m.ph === 'prep' && was.ph === 'wave') snd.play('cash'); else if (m.ph === 'over') snd.play('boom'); }
+    const was = snaps[snaps.length - 2]; if (was.ph !== m.ph) { if (m.ph === 'wave') snd.play('siren'); else if (m.ph === 'prep' && was.ph === 'wave') snd.play('cash'); else if (m.ph === 'over') { snd.play('boom'); snd.play('laugh', { delay: 0.7 }); } }
     for (const p of m.p) { const q = was.pm.get(p[0]); if (q && p[7] && !q[7]) snd.play('down', p[0] === myId ? {} : { x: p[2], y: p[3], key: p[0] }); }
     if (was.ph === 'prep' && was.pm.has(myId) && m.pm.get(myId)[8] !== was.pm.get(myId)[8]) snd.play('cash'); // bought or sold something
     if (m.ph !== 'prep') closeShop();
@@ -137,7 +139,8 @@ function onMessage(m) {
 }
 function onEvent(e) {
   const k = e[0];
-  if (k === 'msg') { feed.push({ m: e[1], at: performance.now() }); if (feed.length > 6) feed.shift(); }
+  if (k === 'chat') addChat(e[1], e[2], e[3]);
+  else if (k === 'msg') { feed.push({ m: e[1], at: performance.now() }); if (feed.length > 6) feed.shift(); }
   else if (k === 'shot') {
     const own = e[1] === 'p' + myId; view.shot(e[1], e[2], e[3], e[4], e[5], e[6], own);
     if (!own) { // my own shots already sounded when I pulled the trigger
@@ -151,6 +154,9 @@ function onEvent(e) {
   else if (k === 'throw') { if (e[1] !== myId) { const p = cur.pm.get(e[1]); if (p) snd.play('toss', { x: p[2], y: p[3], h: 40 }); } }
   else if (k === 'hurt') view.hurt(...e.slice(1));
   else if (k === 'die') { view.die(...e.slice(1)); const r = [1, 1.2, 0.7, 0.85][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
+  else if (k === 'rise') { view.rise(...e.slice(1)); snd.play('dig', { x: e[1], y: e[2], h: 2 }); }
+  else if (k === 'fell') { view.fell(...e.slice(1)); const at = { x: e[1], y: e[2], h: 4, r: e[3] === 2 ? 0.75 : 1 }; snd.play('zhurt', at); snd.play('fall', { ...at, delay: 0.3 }); }
+  else if (k === 'up') { const at = { x: e[1], y: e[2], h: 15 }; snd.play('hammer', at); snd.play('metal', { ...at, delay: 0.12, v: 0.7 }); }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
   else if (k === 'pop') { view.pop(e[1], e[2]); snd.play('blast', { x: e[1], y: e[2], h: 20, v: 0.5, r: 1.35 }); snd.play('chomp', { x: e[1], y: e[2], r: 0.6 }); }
   else if (k === 'fit') { snd.play('metal', { x: CORE.x, y: CORE.y, v: 1.5 }); snd.play('hammer', { delay: 0.25 }); }
@@ -168,13 +174,13 @@ if (view) view.gun.sound = (k) => { // the gun animation tells us when parts mov
 };
 
 // ---------- input ----------
-const MODES = { KeyX: 'take', KeyZ: 'fix' };
+const MODES = { KeyX: 'take', KeyZ: 'fix', KeyF: 'up' };
 // hold Q: a wheel of what you carry. A quick tap skips the wheel
 const wheel = new Wheel($('wheel')); let lastBuild = 'wall';
-const BUILD_LIST = [...Object.keys(BUILDS), 'fix', 'take'];
+const BUILD_LIST = [...Object.keys(BUILDS), 'up', 'fix', 'take'];
 function openWheel() {
   const p = cur.pm.get(myId); if (!locked() || !p || p[7] || wheel.isOpen) return; mouse.down = mouse.clicked = mouse.aim = false;
-  wheel.open('Build', BUILD_LIST.map((k) => { const d = BUILDS[k]; return d ? { name: d.name, info: priv.stock[k] ? d.info : 'Buy it at the shop between waves', icon: BUILD_ICONS[k], note: 'x' + priv.stock[k], none: !priv.stock[k] } : k === 'fix' ? { name: 'Repair', info: 'Hold click on a damaged building', icon: BUILD_ICONS.fix, note: 'Repair' } : { name: 'Pick up', info: 'Take an undamaged building back', icon: BUILD_ICONS.take, note: 'Pick up' }; }), BUILD_LIST.indexOf(mode));
+  wheel.open('Build', BUILD_LIST.map((k) => { const d = BUILDS[k]; return d ? { name: d.name, info: priv.stock[k] ? d.info : 'Buy it at the shop between waves', icon: BUILD_ICONS[k], note: 'x' + priv.stock[k], none: !priv.stock[k] } : k === 'up' ? { name: 'Upgrade', info: `Stronger barricades, $${BUILDS.wall.ups.map((u) => u.cost).join(', $')}`, icon: BUILD_ICONS.up, note: 'Upgrade' } : k === 'fix' ? { name: 'Repair', info: 'Hold click on a damaged building', icon: BUILD_ICONS.fix, note: 'Repair' } : { name: 'Pick up', info: 'Take an undamaged building back', icon: BUILD_ICONS.take, note: 'Pick up' }; }), BUILD_LIST.indexOf(mode));
 }
 function closeWheel(cancel) {
   if (!wheel.isOpen) return; const quick = performance.now() - wheel.at < (touch.on ? 350 : 220), i = wheel.close(); if (cancel || !me) return;
@@ -186,6 +192,7 @@ const setMode = (m) => {
   mode = mode === m ? null : m; if (BUILDS[mode]) lastBuild = mode; hud();
 };
 addEventListener('keydown', (e) => {
+  if (typing) { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeChat(); } else if (e.key === 'Tab' || (e.key === 'Enter' && e.repeat)) e.preventDefault(); return; } // the rest is for the text field
   if (!me || e.metaKey || e.altKey) return; if (cur.ph === 'drive' && !['Escape', 'KeyT', 'KeyM', 'KeyV'].includes(e.code) && $('pause').hidden) return;
   if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyN', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
   if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { resume(); } return; }
@@ -205,9 +212,10 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyE') use();
   else if (e.code === 'KeyV') voice.press(true);
   else if (e.code === 'KeyM') flipSound();
+  else if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); openChat(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') closeWheel(); if (e.code === 'KeyV') voice.press(false); });
-addEventListener('blur', () => { closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; touch.reset(); });
+addEventListener('blur', () => { closeChat(); closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; touch.reset(); });
 // Ctrl+W closes the tab and pages can't block it, so at least make the browser ask first
 addEventListener('beforeunload', (e) => { if (ws && me) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -221,7 +229,7 @@ function lock() { if (touch.on) return; try { const p = cv.requestPointerLock();
 // play on without the lock (soft) and ask again on every click and key.
 function resume() { soft = true; $('pause').hidden = true; document.activeElement.blur(); snd.start(); goFull(); lock(); }
 function pause() {
-  if (!me || !$('pause').hidden) return; soft = false; mode = null; closeWheel(true); touch.reset(); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page(null); $('pause').hidden = false;
+  if (!me || !$('pause').hidden) return; closeChat(); soft = false; mode = null; closeWheel(true); touch.reset(); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page(null); $('pause').hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
 // Settings and Controls open on top of the home screen or the pause menu
@@ -230,10 +238,11 @@ function page(id) { for (const k of SHEETS) $(k).hidden = k !== id; $('menu').in
 for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => page(b.dataset.open);
 for (const k of SHEETS) { $(k).querySelector('.done').onclick = () => page(null); $(k).onclick = (e) => { if (e.target === $(k)) page(null); }; }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && SHEETS.some((k) => !$(k).hidden)) { e.preventDefault(); e.stopImmediatePropagation(); page(null); } }, true);
-const showSound = () => { for (const b of document.querySelectorAll('[data-sound]')) b.setAttribute('aria-checked', !snd.muted); };
+const showSound = () => $('sound').setAttribute('aria-checked', !snd.muted);
 function flipSound() { snd.mute(); store.set('zh-muted', snd.muted ? 1 : 0); showSound(); }
-snd.muted = store.get('zh-muted') === '1'; showSound(); for (const b of document.querySelectorAll('[data-sound]')) b.onclick = flipSound;
-$('defaults').onclick = () => { for (const [id, v] of [['sens', 1], ['hudsize', 1], ['vol', 0.8], ['voice', 1], ['mic', 'ptt']]) { const e = $(id); e.value = v; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); } };
+snd.muted = store.get('zh-muted') === '1'; showSound(); $('sound').onclick = flipSound;
+const setFov = (v) => { v = Math.max(50, Math.min(95, +v || 62)); $('fov').value = v; $('fovnum').textContent = v + '°'; if (view) view.baseFov = v; }; setFov(store.get('zh-fov')); $('fov').oninput = (e) => { setFov(e.target.value); store.set('zh-fov', e.target.value); };
+$('defaults').onclick = () => { if (snd.muted) flipSound(); for (const [id, v] of [['sens', 1], ['fov', 62], ['hudsize', 1], ['vol', 0.8], ['voice', 1], ['mic', 'ptt']]) { const e = $(id); e.value = v; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); } };
 $('resume').onclick = resume; cv.onclick = () => { if (!touch.on && me && document.pointerLockElement !== cv && !shopping) lock(); };
 const hudSize = (v) => $('hud').style.setProperty('--size', v); $('hudsize').value = store.get('zh-hud') || 1; hudSize($('hudsize').value); $('hudsize').oninput = (e) => { hudSize(e.target.value); store.set('zh-hud', e.target.value); };
 $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+W (needs https or localhost)
@@ -242,20 +251,21 @@ $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+
 };
 // Chrome refuses to lock again for about a second after Esc: try once more by itself
 let relock = 0; document.addEventListener('pointerlockerror', () => { if (me && performance.now() - relock > 4000) { relock = performance.now(); setTimeout(lock, 1100); } });
-document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (on) { soft = false; $('pause').hidden = true; } else { mouse.down = mouse.clicked = mouse.aim = false; closeWheel(true); if (!shopping && !soft) pause(); } });
+document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (on) { soft = false; $('pause').hidden = true; } else { mouse.down = mouse.clicked = mouse.aim = false; closeWheel(true); if (typing) { closeChat(); soft = true; } if (!shopping && !soft) pause(); } }); // Esc while typing also takes the mouse away: play on, it comes back with the next key or click
 addEventListener('mousemove', (e) => {
   if (touch.on || !(document.pointerLockElement === cv || (soft && !shopping)) || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers send a huge jump now and then
   if (wheel.isOpen) { wheel.move(e.movementX, e.movementY); return; }
   const k = 0.0022 * sens * (view.fov / view.baseFov); look.a += e.movementX * k; look.v = Math.max(-1.45, Math.min(1.45, look.v - e.movementY * k));
 });
 addEventListener('mousedown', (e) => {
+  if (typing) { if (e.target !== $('say')) closeChat(); return; }
   if (touch.on || !me || !locked()) return; if (soft) lock();
   if (wheel.isOpen) { closeWheel(e.button !== 0); return; }
   if (e.button === 0) { mouse.down = mouse.clicked = true; lastTile = -1; } else if (e.button === 2) { if (mode) { mode = null; hud(); } else mouse.aim = true; }
 });
 addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; else if (e.button === 2) mouse.aim = false; });
 function nextGun(d) { // next / previous gun I own
-  if (!me || !locked() || !priv) return; const n = GUNS.length; let i = cur.pm.get(myId)[6];
+  if (!me || typing || !locked() || !priv) return; const n = GUNS.length; let i = cur.pm.get(myId)[6];
   for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (priv.guns[i]) { pickGun(i); return; } }
 }
 addEventListener('wheel', (e) => nextGun(e.deltaY > 0 ? 1 : -1), { passive: true });
@@ -264,6 +274,20 @@ let tossed = 0;
 function toss() {
   const p = cur.pm.get(myId), now = performance.now(); if (!locked() || !p || p[7] || cur.ph === 'over' || cur.ph === 'drive' || now - tossed < THROW.wait * 1000) return;
   if (!priv.nades) { note('You have no grenades left. The shop sells them between waves'); hud(); return; } tossed = now; mode = null; send({ t: 'nade', a: look.a, v: look.v }); view.gun.toss(); snd.play('pin'); hud(); snd.play('toss', { delay: 0.12 });
+}
+// ---------- chat ----------
+let hinted = false; // said once how to chat, when there is someone to talk to
+function openChat() { // let go of everything first, so you don't keep walking
+  if (typing || !me || !locked() || cur.ph === 'drive') return; typing = true; closeWheel(true); touch.reset(); for (const k in keys) keys[k] = false; mouse.down = mouse.clicked = mouse.aim = false; voice.press(false);
+  document.body.classList.add('typing'); $('chatform').hidden = false; $('say').value = ''; $('say').focus({ preventScroll: true });
+}
+function closeChat() { if (!typing) return; typing = false; document.body.classList.remove('typing'); $('say').blur(); $('chatform').hidden = true; }
+$('chatform').onsubmit = (e) => { e.preventDefault(); const m = $('say').value.trim(); if (m) send({ t: 'chat', m }); closeChat(); };
+$('say').onblur = closeChat; $('tchat').onclick = openChat; // a real click: phones only show the keyboard after one
+addEventListener('pointerdown', (e) => { if (typing && e.pointerType !== 'mouse' && e.target !== $('say')) closeChat(); }, true);
+function addChat(id, name, m) {
+  const d = document.createElement('div'), b = document.createElement('b'), log = $('chatlog'); b.textContent = name + ': '; b.style.color = View.color(id); d.append(b, m); log.append(d); if (log.children.length > 8) log.firstChild.remove();
+  setTimeout(() => d.classList.add('old'), 10000); if (id !== myId) snd.play('chat');
 }
 // ---------- touch ----------
 let steady = store.get('zh-steady') !== '0', drag = 1, invite = {}; // drag = looking slows down while a zombie is under the crosshair
@@ -325,7 +349,7 @@ function aimTile() {
   const d = Math.hypot(m.x - me.x, m.y - me.y); for (let q = d; q > 0; q -= 8) { const i = Math.floor((me.x + Math.cos(look.a) * q) / T), j = Math.floor((me.y + Math.sin(look.a) * q) / T); if (builds.has(j * W + i)) return [i, j]; }
   return [x, y];
 }
-const damaged = (b) => b.hp < BUILDS[b.k].hp;
+const damaged = (b) => b.hp < buildHp(b.k, b.n), myGun = (i) => gunOf(i, priv.ups[i]); // the numbers of my gun, upgrades included
 
 const viewTime = () => performance.now() - offset - DELAY; // server time of what's on screen
 function step() { // one fixed 30 Hz input step: predict locally, tell the server
@@ -337,12 +361,12 @@ function step() { // one fixed 30 Hz input step: predict locally, tell the serve
   if (on && alive && mode && (mouse.down || mouse.clicked)) { // hold and sweep to place a row
     const [x, y] = aimTile();
     if (mode === 'fix') { if (seq % 3 === 0 || mouse.clicked) send({ t: 'fix', x, y }); } // hold to keep repairing
-    else if (y * W + x !== lastTile) { lastTile = y * W + x; send(mode === 'take' ? { t: 'take', x, y } : { t: 'build', k: mode, x, y }); }
+    else if (y * W + x !== lastTile) { lastTile = y * W + x; send(mode === 'take' || mode === 'up' ? { t: mode, x, y } : { t: 'build', k: mode, x, y }); }
   }
   // kick and bang right away instead of waiting for the server
   gunCd = Math.max(gunCd - DT, fire ? -DT : 0);
   if (fire && alive && gunCd <= 0 && ammoShown > 0 && !priv.rl && cur.ph !== 'over') {
-    const g = GUNS[mine[6]]; gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); snd.play(GUN_SOUND[mine[6]]); if (mine[6] === 2) snd.play('hull', { delay: 0.75 }); else snd.play('casing', { delay: 0.45 + Math.random() * 0.15 }); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
+    const g = myGun(mine[6]); gunCd += 1 / g.rate; ammoShown--; view.fire(mine[6]); snd.play(GUN_SOUND[mine[6]]); if (mine[6] === 2) snd.play('hull', { delay: 0.75 }); else snd.play('casing', { delay: 0.45 + Math.random() * 0.15 }); if (g.spread) look.v = Math.min(1.45, look.v + 0.03); // only the shotgun kicks your aim up
   }
   if (fire && alive && mouse.clicked && !priv.ammo && !priv.rl) snd.play('dry'); // empty, and no bullets left to load
   mouse.clicked = false; prev = { ...me }; stance = k;
@@ -380,7 +404,7 @@ $('shopdone').onclick = closeShop; $('shop').onclick = (e) => { if (e.target ===
 // ---------- things you use with E: guns on walls, the car ----------
 const near = () => { // what E does right here
   if (!me || !cur || !priv || cur.ph === 'over' || cur.ph === 'drive' || cur.pm.get(myId)[7]) return null; const p = cur.pm.get(myId), i = level.gunAt(me);
-  if (i >= 0) { const k = level.guns[i].gun, g = GUNS[k], own = priv.guns[k], cost = own ? g.refill : g.cost, full = own && priv.spare[k] >= g.spare; return { t: 'wall', ok: !full && p[8] >= cost, say: full ? `${g.name} ammo is full` : `${g.name}${own ? ' ammo' : ''}, $${cost}${p[8] < cost ? ` ($${cost - p[8]} short)` : ''}` }; }
+  if (i >= 0) { const k = level.guns[i].gun, g = myGun(k), own = priv.guns[k], cost = own ? g.refill : g.cost, full = own && priv.spare[k] >= g.spare; return { t: 'wall', ok: !full && p[8] >= cost, say: full ? `${g.name} ammo is full` : `${g.name}${own ? ' ammo' : ''}, $${cost}${p[8] < cost ? ` ($${cost - p[8]} short)` : ''}` }; }
   if (cur.ph === 'prep' && S.carDist(me) <= CORE.reach && cur.pt.every((q) => q[2])) { const n = cur.p.filter((q) => q[14]).length; return { t: 'board', ok: true, say: p[14] ? `Get out again. ${n}/${cur.p.length} are in` + (cur.go ? `, leaving in ${cur.go}s` : '') : cur.p.length > 1 ? `Get in and leave (${n}/${cur.p.length} are in)` : 'Get in and leave' }; }
   return null;
 };
@@ -411,11 +435,21 @@ function listParts() {
 listParts();
 addGoods('Supplies', [...Object.keys(BUILDS).map((k) => ({ d: BUILDS[k], icon: BUILD_ICONS[k], buy: (n) => send({ t: 'buy', c: 'build', k, n }), sell: () => send({ t: 'sell', k }), state: () => ({ n: priv.stock[k], full: priv.stock[k] >= SHOP.stack }) })),
   { d: NADE, icon: NADE_ICON, buy: (n) => send({ t: 'buy', c: 'nade', n }), state: () => ({ n: priv.nades, full: priv.nades >= NADE.carry }) }]);
+// Upgrades for the guns you own: one card per gun, in steps
+const tunes = GUNS.map(() => null), tuneBox = document.createElement('section'); tuneBox.innerHTML = '<h3>Gun upgrades</h3>'; $('goods').append(tuneBox);
+GUNS.forEach((d, i) => {
+  const card = document.createElement('div'); card.className = 'card tune'; card.innerHTML = `<div class="name"><b>${d.name}</b><span></span></div><div class="stage">${GUN_ICONS[i]}</div><p></p><div class="steps">${'<i></i>'.repeat(TUNE.cost[i].length)}</div><div class="acts"><button type="button"></button></div>`; tuneBox.append(card);
+  const b = card.querySelector('button'); b.setAttribute('aria-label', `Upgrade ${d.name}`); b.onclick = () => send({ t: 'tune', i }); tunes[i] = { card, have: card.querySelector('span'), info: card.querySelector('p'), steps: [...card.querySelectorAll('.steps i')], b };
+});
 function shopHud(cash) {
   text($('shopcash'), '$' + cash); text($('shoptime'), `${cur.tm}s`); isOn($('shoptime'), 'soon', cur.tm <= 10); // zombies come out of the gate next to you
   parts.forEach((x, i) => {
     const [paid, cost, done] = cur.pt[i], left = Math.max(0, cost - paid); isOn(x.card, 'owned', done); text(x.have, done ? 'Fitted' : `$${paid} of $${cost}`); x.bar.style.width = (done ? 1 : paid / cost) * 100 + '%';
     text(x.b1, 'Pay $50'); x.b1.hidden = done || left <= 50; x.b1.disabled = cash < 50; text(x.b2, done ? 'On the car' : `Pay $${left}`); x.b2.disabled = done || cash < left; isOn(x.b2, 'short', !done && cash < left);
+  });
+  tunes.forEach((x, i) => {
+    const n = priv.ups[i], cost = TUNE.cost[i][n], a = gunOf(i, n), z = cost && gunOf(i, n + 1); x.card.hidden = !priv.guns[i]; if (x.card.hidden) return; isOn(x.card, 'owned', !cost); text(x.have, cost ? '' : 'Best'); x.steps.forEach((s, k) => isOn(s, 'on', k < n));
+    text(x.info, z ? `Damage ${Math.round(a.dmg)} to ${Math.round(z.dmg)}, magazine ${a.mag} to ${z.mag}, reloads faster` : `Damage ${Math.round(a.dmg)}, magazine ${a.mag}`); text(x.b, !cost ? 'Fully upgraded' : cash < cost ? `$${cost - cash} short` : `$${cost}`); x.b.disabled = !cost || cash < cost; isOn(x.b, 'short', !!cost && cash < cost);
   });
   for (const g of goods) {
     const s = g.state(); text(g.have, `You have ${s.n}`);
@@ -429,14 +463,14 @@ function hud() {
   if (BUILDS[mode] && !priv.stock[mode]) mode = null; // placed the last one
   if (shopping) shopHud(p[8]); 
   ammoShown = priv.ammo; if (p[5] < hpWas) pain = 1; hpWas = p[5];
-  const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = GUNS[p[6]], dead = !!p[7], skip = cur.host === myId && cur.p.length > 1 && !cur.go ? '. Press N to start now' : ''; // alone, T does the same
+  const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = myGun(p[6]), dead = !!p[7], skip = cur.host === myId && cur.p.length > 1 && !cur.go ? '. Press N to start now' : ''; // alone, T does the same
   // match
   text($('wave'), cur.ph === 'over' ? 'The car is wrecked' : `Wave ${cur.w}`);
   text($('sub'), prep ? `Starts in ${cur.tm}s` : cur.ph === 'wave' ? `${cur.left} left` : `${lv ? 'Back to the jungle' : 'New game'} in ${cur.tm}s`);
   $('core').style.width = (cur.core / CORE.hp) * 100 + '%'; isOn($('core'), 'low', cur.core < CORE.hp * 0.35);
   text($('big'), cur.ph === 'over' ? (lv ? 'You start again from where you broke down' : `You held until wave ${cur.w}`) : dead ? `Back in ${p[7]}` : '');
   // me and my squad
-  text($('myname2'), p[1] + (voice.live ? ' 🔊' : '') + (prep && p[10] ? ' ✓' : '')); $('myname2').style.color = View.color(myId); text($('cash'), '$' + p[8]); text($('hpnum'), p[5]); $('hp').firstChild.style.width = p[5] + '%'; isOn($('hp'), 'low', p[5] < 35);
+  text($('myname2'), p[1] + (voice.live ? ' 🔊' : '') + (prep && p[10] ? ' ✓' : '')); $('myname2').style.color = View.color(myId); text($('cash'), '$' + p[8]); text($('hpnum'), p[5]); $('hp').firstChild.style.width = p[5] + '%'; isOn($('hp'), 'low', p[5] < 35); isOn($('hp'), 'safe', p[15] && cur.ph === 'wave');
   for (const q of cur.p) {
     if (q[0] === myId) continue; let r = squad.get(q[0]); if (!r) { r = document.createElement('div'); r.innerHTML = '<span></span><i class="bar"><i></i></i>'; r.firstChild.style.color = View.color(q[0]); $('squad').append(r); squad.set(q[0], r); }
     text(r.firstChild, q[1] + (voice.isTalking(q[0]) ? ' 🔊' : '') + (q[7] ? ' (down)' : prep && q[10] ? ' ✓' : '')); r.lastChild.firstChild.style.width = q[5] + '%'; isOn(r, 'down', q[7]);
@@ -445,7 +479,7 @@ function hud() {
   if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1] + (q[0] === cur.host ? ' (host)' : ''), q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
   // weapon and equipment
   if (gunShown !== p[6]) { if (gunShown >= 0) gunsAt = now; gunShown = p[6]; $('gunicon').innerHTML = GUN_ICONS[p[6]]; }
-  text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), g.spare ? priv.spare[p[6]] : '∞'); isOn($('mag'), 'low', g.spare && !priv.spare[p[6]]); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
+  text($('gunname'), g.name + (priv.ups[p[6]] ? ' ' + '★'.repeat(priv.ups[p[6]]) : '')); text($('ammo'), priv.ammo); text($('mag'), g.spare ? priv.spare[p[6]] : '∞'); isOn($('mag'), 'low', g.spare && !priv.spare[p[6]]); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
   isOn($('guns'), 'show', now - gunsAt < 2200); gunSlots.forEach((d, i) => { d.hidden = !priv.guns[i]; isOn(d, 'on', i === p[6]); });
   const qb = quickBuild(); setGear(0, BUILD_ICONS[qb], priv.stock[qb]); isOn(gear[0], 'on', !!mode); setGear(1, NADE_ICON, priv.nades);
   // hints
@@ -455,10 +489,13 @@ function hud() {
   // what we're here for
   const allFit = cur.pt.every((q) => q[2]); text($('goal').firstElementChild, allFit ? (prep ? 'Get in the car' : 'Clear the wave, then get in the car') : 'Fix the car');
   [...$('goal').lastElementChild.children].forEach((li, i) => { const [paid, cost, done] = cur.pt[i]; isOn(li, 'done', done); text(li.lastChild, done ? '✓' : paid ? `$${paid} of $${cost}` : `$${cost}`); });
-  const tm = touch.on; if (tm) text($('help'), mode === 'fix' ? 'Hold the button on a damaged building close to you' : mode === 'take' ? 'Pick up an undamaged building' : mode ? `${BUILDS[mode].name}: ${priv.stock[mode]} left` : prep && allFit ? 'The car is ready. Get in, or start the next wave' : prep ? `The shop is at the ${shopNow().gate} ${level.way}` : '');
+  const tm = touch.on, safe = p[15] && cur.ph === 'wave' && !dead ? `Nothing can hurt you for ${p[15]}s` : '', aimed = mode === 'up' && !dead ? builds.get(aimTile()[1] * W + aimTile()[0]) : null, price = aimed && upCost(aimed.k, aimed.n);
+  const upSay = mode !== 'up' ? '' : !aimed ? 'Aim at a barricade to make it stronger' : !price ? (BUILDS[aimed.k].ups ? 'This barricade is as strong as it gets' : 'Only barricades can be upgraded') : `Upgrade ${aimed.n + 1} of ${BUILDS[aimed.k].ups.length}: $${price}${p[8] < price ? `, $${price - p[8]} short` : ''}`;
+  if (mode === 'up') text($('help'), upSay + (tm ? '' : '. Right click to cancel')); else if (safe && !mode) text($('help'), safe); else if (tm) text($('help'), mode === 'fix' ? 'Hold the button on a damaged building close to you' : mode === 'take' ? 'Pick up an undamaged building' : mode ? `${BUILDS[mode].name}: ${priv.stock[mode]} left` : prep && allFit ? 'The car is ready. Get in, or start the next wave' : prep ? `The shop is at the ${shopNow().gate} ${level.way}` : '');
   else text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})${skip}` : '');
   // money earned pops up next to the crosshair, adding up while you keep killing
   if (cashWas !== null && p[8] > cashWas && !prep) { gain = now - gainAt < 1200 ? gain + p[8] - cashWas : p[8] - cashWas; gainAt = now; text($('gain'), '+$' + gain); } cashWas = p[8]; isOn($('gain'), 'show', now - gainAt < 1200 && !wheel.isOpen);
+  if (!hinted && cur.p.length > 1) { hinted = true; if (!tm) note('Press Enter to chat'); }
   feed = feed.filter((f) => now - f.at < 7000); text($('feed'), (tm ? feed.slice(-3) : feed).map((f) => f.m).join('\n'));
 }
 
@@ -504,7 +541,7 @@ function frame(now) {
     // blend the two snapshots around render time
     const rt = viewTime(); let A = snaps[0], B = A; for (const s of snaps) { if (s.time <= rt) { A = s; B = s; } else { B = s; break; } }
     const q = B.time > A.time ? Math.max(0, Math.min(1, (rt - A.time) / (B.time - A.time))) : 0;
-    for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4] }); }
+    for (const a of A.z) { const b = B.zm.get(a[0]); if (b) scene.zombies.push({ id: a[0], type: a[1], x: a[2] + (b[2] - a[2]) * q, y: a[3] + (b[3] - a[3]) * q, dx: b[2] - a[2], dy: b[3] - a[3], hp: b[4], up: 1 + (Math.min(0, a[5]) + (Math.min(0, b[5]) - Math.min(0, a[5])) * q) / 100, crawl: b[5] === 1 }); }
     for (const b of B.n) { const a = A.nm.get(b[0]) || b; scene.nades.push({ id: b[0], x: a[1] + (b[1] - a[1]) * q, y: a[2] + (b[2] - a[2]) * q, z: a[3] + (b[3] - a[3]) * q }); }
     for (const b of B.p) {
       if (b[0] === myId) continue; const a = A.pm.get(b[0]) || b, k = Math.hypot(b[2] - a[2], b[3] - a[3]) > 100 ? 1 : q;
@@ -515,10 +552,10 @@ function frame(now) {
       const z = prev.z + (me.z - prev.z) * f, air = me.vz !== 0; land = Math.max(0, land - dt * 5);
       stand += ((mine[7] ? 9 : stance & 32 ? PLAYER.crouchEye : PLAYER.eye) - stand) * Math.min(1, dt * 14); feet += (z - feet) * Math.min(1, dt * (air ? 45 : 16)); // steps are smoothed, jumps follow closely
       eye = stand + feet; scene.air = air; scene.vz = me.vz; scene.land = land; scene.eye = eye; scene.players.push({ id: myId, me: true, x: scene.x, y: scene.y });
-      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = GUNS[mine[6]].reload; scene.missing = Math.min(GUNS[mine[6]].mag - priv.ammo, GUNS[mine[6]].spare ? priv.spare[mine[6]] : 99); scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode;
+      scene.gun = mine[7] ? -1 : mine[6]; scene.low = !!(stance & 32); scene.reloading = priv.rl > 0; scene.left = priv.rl; scene.total = myGun(mine[6]).reload; scene.missing = Math.min(myGun(mine[6]).mag - priv.ammo, GUNS[mine[6]].spare ? priv.spare[mine[6]] : 99); scene.aim = mouse.aim && !mode; scene.run = !!(stance & 16); scene.moving = !!(stance & 15) && !air; scene.building = !!mode;
       if (mode && !mine[7]) {
         const [tx, ty] = aimTile(), x = (tx + 0.5) * T, y = (ty + 0.5) * T, d = BUILDS[mode], has = builds.has(ty * W + tx);
-        scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= (mode === 'fix' ? FIX.range : PLAYER.buildRange) && (d ? level.canBuild(tx, ty) && !has && priv.stock[mode] > 0 : has && damaged(builds.get(ty * W + tx)) === (mode === 'fix')) };
+        scene.ghost = { k: mode, x, y, range: d ? d.range || 0 : 0, ok: Math.hypot(x - me.x, y - me.y) <= (mode === 'fix' ? FIX.range : PLAYER.buildRange) && (d ? level.canBuild(tx, ty) && !has && priv.stock[mode] > 0 : has && (mode === 'up' ? upCost(builds.get(ty * W + tx).k, builds.get(ty * W + tx).n) <= mine[8] : damaged(builds.get(ty * W + tx)) === (mode === 'fix'))) };
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }

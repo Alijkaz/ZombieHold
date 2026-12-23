@@ -50,7 +50,7 @@ export class Voice {
     const node = c.createBufferSource(); node.buffer = buf; node.connect(s.input); node.start(s.next); s.next += n / c.sampleRate;
   }
   speaker(c) {
-    if (!this.bus) { this.bus = c.createGain(); this.bus.gain.value = this.volume; const l = c.createDynamicsCompressor(); l.threshold.value = -12; l.ratio.value = 6; this.bus.connect(l).connect(c.destination); }
+    if (!this.bus) { this.bus = c.createGain(); this.bus.gain.value = this.volume; const l = c.createDynamicsCompressor(); l.threshold.value = -12; l.ratio.value = 6; this.bus.connect(l).connect(this.snd.out); }
     const lp = c.createBiquadFilter(), p = c.createPanner(); lp.type = 'lowpass'; lp.frequency.value = 7200; p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.refDistance = 100; p.maxDistance = S.VOICE; p.rolloffFactor = 1;
     lp.connect(p).connect(this.bus); return { input: lp, p, next: 0, prev: 0, at: 0 };
   }

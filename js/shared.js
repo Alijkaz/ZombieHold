@@ -5,7 +5,7 @@
   const T = 40, W = 60, H = 40;            // tile size (px), map size (tiles)
   const VOICE = 750;                       // how far voice chat carries (map px)
   const DT = 1 / 30;                       // one simulation / input step
-  const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, cash: 200, buildRange: 260, eye: 42, step: 18, wade: -9, run: 1.5, crouch: 0.5, crouchEye: 26 }; // run/crouch = speed multipliers, eye = camera height, step = how much higher you stand on a barricade, wade = how deep you sink into water
+  const PLAYER = { r: 14, speed: 190, hp: 100, respawn: 6, safe: 3, cash: 200, buildRange: 260, eye: 42, step: 18, wade: -9, run: 1.5, crouch: 0.5, crouchEye: 26 }; // run/crouch = speed multipliers, safe = seconds nothing can hurt you after coming back, eye = camera height, step = how much higher you stand on a barricade, wade = how deep you sink into water
   // up = take-off speed, air = how hard you can steer in the air, max = bunny hop speed limit, grip = how fast the ground takes hold
   const JUMP = { up: 215, gravity: 620, air: 40, max: 460, grip: 0.45 };
   // The car everyone protects: three tiles long, nose to the east, at the same spot on every map. w, h = its size on the map
@@ -26,6 +26,10 @@
     { name: 'Rifle', cost: 1400, spare: 180, refill: 200, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2, push: 1.3 },
     { name: 'Minigun', cost: 3500, spare: 450, refill: 350, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1, push: 0.7 },
   ];
+  // Upgrades for guns you own, sold at the shop: the price of each step. Every step adds these shares of the gun's own numbers (reload: takes off)
+  const TUNE = { cost: [[150, 300, 550], [250, 500, 900], [350, 650, 1150], [600, 1100, 1800], [1200, 2200, 3400]], dmg: 0.25, mag: 0.2, spare: 0.2, reload: 0.1 };
+  const TUNED = GUNS.map((g, i) => [0, ...TUNE.cost[i]].map((_, n) => ({ ...g, dmg: g.dmg * (1 + TUNE.dmg * n), mag: Math.round(g.mag * (1 + TUNE.mag * n)), spare: Math.round(g.spare * (1 + TUNE.spare * n)), reload: g.reload * (1 - TUNE.reload * n) })));
+  const gunOf = (i, n) => TUNED[i][n || 0]; // gun i after n upgrades
   const RACK = 85; // how close you must be to a gun on a wall to buy it. Works during waves too
   // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
   // fuse in s, dmg at the centre (edge = 35%)
@@ -39,25 +43,34 @@
     hard: { name: 'Hard', info: 'Bigger hordes, tougher zombies', horde: 2.7, hp: 1.15, hit: 1.3 },
     impossible: { name: 'Impossible', info: 'Nearly twice the zombies. Good luck', horde: 3.8, hp: 1.35, hit: 1.8 },
   };
+  // ups = upgrades for one that stands on the map: the price of each step and the health it then has
   // solid = blocks players (zombies are always blocked, and chew through)
   const BUILDS = {
-    wall: { name: 'Barricade', info: 'Holds zombies up, you can walk over it', bulk: 5, key: 'Q', cost: 25, hp: 250, solid: false },
+    wall: { name: 'Barricade', info: 'Holds zombies up, you can walk over it', bulk: 5, key: 'Q', cost: 15, hp: 250, solid: false, ups: [{ cost: 20, hp: 425 }, { cost: 25, hp: 650 }, { cost: 30, hp: 950 }] },
     gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, range: 230, dmg: 11, rate: 4, push: 0.6 },
     cannon: { name: 'Cannon', info: 'Slow, hits whole groups', key: 'F', cost: 550, hp: 250, solid: true, range: 300, dmg: 70, rate: 0.6, splash: 75 },
   };
+  const buildHp = (k, n) => (n ? BUILDS[k].ups[n - 1].hp : BUILDS[k].hp); // full health of a building after n upgrades
+  const upCost = (k, n) => BUILDS[k].ups?.[n || 0]?.cost; // price of its next upgrade, undefined = there is none
   // Damage stays until someone repairs it by hand, for free. rate = hp/s during a wave, calm = times faster between waves
   const FIX = { range: 130, rate: 30, calm: 4 };
   // h = height. Hits above HEAD * h are headshots
   const HEAD = 0.74, HEADSHOT = 2;
   // dmg = per hit on the car and buildings, bite = per hit on a player (one hit a second each): alone they hurt, a horde kills you in a second
+  // fall = chance to lose its legs and crawl on, see CRAWL
   // hunt = chance that one goes for the nearest turret or cannon instead of the car
   const ZOMBIES = [
-    { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, bite: 30, cash: 10, hunt: 0.25 },
-    { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, bite: 25, cash: 12, hunt: 0.25 },
-    { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, bite: 80, cash: 50, hunt: 0.5 },
-    { name: 'bloater', r: 17, h: 56, hp: 90, speed: 62, dmg: 12, bite: 30, cash: 14, hunt: 0.3 },
+    { name: 'walker', r: 14, h: 46, hp: 60, speed: 55, dmg: 10, bite: 30, cash: 10, fall: 0.4, hunt: 0.25 },
+    { name: 'runner', r: 12, h: 40, hp: 40, speed: 115, dmg: 8, bite: 25, cash: 12, fall: 0.4, hunt: 0.25 },
+    { name: 'brute', r: 18, h: 71, hp: 350, speed: 38, dmg: 35, bite: 80, cash: 50, fall: 0.2, hunt: 0.5 },
+    { name: 'bloater', r: 17, h: 56, hp: 90, speed: 62, dmg: 12, bite: 30, cash: 14, fall: 0.25, hunt: 0.3 },
   ];
 
+  // Zombies dig themselves out of the ground around the gates. RISE = how long that takes (s): they can be shot, but don't walk or bite yet
+  const RISE = 1.8;
+  // Once a zombie's health drops below `below` it may go down (its `fall` chance; `legs` when that shot hit the legs, under `knee` * h) and crawl.
+  // h, speed = shares of its own height and speed while crawling, down = seconds it lies still first
+  const CRAWL = { below: 0.6, legs: 0.75, knee: 0.36, h: 0.42, speed: 0.45, down: 0.9 };
   // A bloater bursts when it dies: damage at its centre (edge = 35%) to players, buildings, the car and other zombies
   const BURST = { radius: 95, player: 55, build: 70, core: 25, zombie: 130 };
   const WADE = 0.55; // how fast you and the zombies get through water
@@ -146,6 +159,7 @@
     };
   }
   const crowd = (players) => 1 + 0.6 * (Math.max(1, players) - 1); // more players: more zombies, and dearer car parts
+  const pay = (wave) => 1 + 0.35 * (wave - 1); // each wave adds 35% of what the first one pays, for kills and for clearing it
   const partCost = (part, players) => Math.round((part.cost * crowd(players)) / 10) * 10;
 
   // push a circle out of every solid tile it overlaps
@@ -193,5 +207,5 @@
     if (!ground) { p.vz -= JUMP.gravity * DT; p.z += p.vz * DT; }
     if (ground || p.z <= floor()) { p.z = floor(); p.vz = 0; }
   }
-  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, SHOP, RACK, MODES, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, BUILDS, ZOMBIES, BURST, WADE, LEVELS, crowd, partCost, collide, movePlayer };
+  return { T, W, H, DT, VOICE, PLAYER, JUMP, CORE, nearCar, carDist, SHOP, RACK, MODES, NADE, THROW, HEAD, HEADSHOT, FIX, GUNS, TUNE, gunOf, BUILDS, buildHp, upCost, ZOMBIES, RISE, CRAWL, BURST, WADE, LEVELS, crowd, pay, partCost, collide, movePlayer };
 });

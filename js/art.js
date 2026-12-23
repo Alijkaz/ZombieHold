@@ -240,6 +240,55 @@ export const concrete = (x, z, rnd = noRnd) => { // one 40 x 40 wall tile, at le
   return [s.part(x, 0, z)];
 };
 
+// ---------- barricades: one model per upgrade, all 40 x 40 with a deck at 18 ----------
+const SIDES = [(p) => p, (p) => [p[2], p[1], -p[0]], (p) => [-p[0], p[1], -p[2]], (p) => [-p[2], p[1], p[0]]]; // the same drawing on all four sides: +z, +x, -z, -x
+const bags = (s, w, y0, rows) => { // sandbags, stacked crosswise
+  for (let r = 0; r < rows; r++) for (let i = 0; i < 3; i++) { const o = (i - 1) * (w / 3), c = lit(['#a08a5e', '#8f7a50', '#ab9566'][(i + r) % 3], 0.85 + s.rnd() * 0.25), l = w - 1 - s.rnd() * 3; for (const e of [-1, 1]) if (r % 2) s.blob((e * l) / 4, y0 + r * 5.6, o, l / 3.6, 3.5, w / 5.4, c, { rough: 0.05, under: 0.6 }); else s.blob(o, y0 + r * 5.6, (e * l) / 4, w / 5.4, 3.5, l / 3.6, c, { rough: 0.05, under: 0.6 }); }
+};
+const BARRICADE = [
+  null, // 0 = the plain sandbags in view.js
+  () => { // 1: sandbags boxed in with timber, sharpened stakes, a deck of planks
+    const s = new Shape(seeded(61), 0.1), wood = ['#8a6238', '#75502c', '#9a7042', '#694627']; bags(s, 31, 3.6, 2);
+    for (let i = 0; i < 5; i++) s.box(7, 2, 37 - (i % 2) * 2, (i - 2) * 7.3, 17, 0, wood[i % 4], { rot: [0, (s.rnd() - 0.5) * 0.04, 0] });
+    SIDES.forEach((map, n) => { s.map = map; for (const [y, k] of [[4, 0], [11.4, 1]]) s.box(37, 4.6, 1.8, 0, y, 17.2, wood[(n + k * 2) % 4], { rot: [0, 0, (s.rnd() - 0.5) * 0.06] }); s.box(3.4, 4, 1.4, n % 2 ? 7 : -8, 7.6, 18.6, wood[3], { rot: [0, 0, n % 2 ? 0.7 : -0.7], top: 1 });
+      for (const e of [-1, 1]) for (const y of [4, 11.4]) s.box(0.9, 0.9, 0.6, e * 14.5, y, 18.3, '#2f2f2f', { skip: '-z' }); for (const x of [-11, 1, 12]) { s.tube([[x, 2, 15.6, 1.4], [x + 0.6, 13, 18.6, 1.3], [x + 1, 20.5, 20.6, 0]], 5, '#6b4726', '#c9a06a'); } });
+    s.map = ID; for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(4, 19, 4, x * 17.2, 9.5, z * 17.2, wood[1], { top: 0.8 }); return s;
+  },
+  () => { // 2: walled in with rusty corrugated iron, patched with whatever was lying around
+    const s = new Shape(seeded(62), 0.08), iron = ['#8b8f8d', '#7d6a58', '#87603f', '#80898c'], rust = '#7c4424';
+    SIDES.forEach((map, n) => { s.map = map; const c = iron[n], N = 18, at = (i) => [-18 + i * 2, 17.4 + (i % 2) * 1.4], top = (i) => 17 + (i % 7 === 3 ? 1.6 : 0);
+      for (let i = 0; i < N; i++) { const [a, za] = at(i), [b, zb] = at(i + 1), low = mix(c, rust, 0.35 + s.rnd() * 0.5), hi = s.rnd() < 0.2 ? mix(c, rust, 0.8) : c; s.quad([a, 0, za + 0.8], [b, 0, zb + 0.8], [b, top(i), zb], [a, top(i), za], low, low, hi, hi, [0, 9, 0]); }
+      s.box(39, 2, 2.4, 0, 14.6, 18.2, '#5d4127'); for (const x of [-13, 0, 13]) s.box(1.3, 1.3, 0.8, x, 14.6, 19.6, '#c3c6c4', { skip: '-z' }); });
+    s.map = ID; s.box(12, 8.4, 0.8, -7, 6.4, 19.7, '#356a78', { rot: [0.04, 0, 0.12] }); s.box(10, 9.5, 0.8, 8, 6.2, -19.6, '#a8892f', { rot: [-0.04, 0, -0.16] }); s.box(0.8, 9, 13, 19.7, 6.4, 5, '#7f2f22', { rot: [0.13, 0, 0] }); s.box(0.8, 8, 11, -19.7, 6, -6, '#5b625f', { rot: [-0.1, 0, 0] }); // scrap: car doors and signs
+    for (let i = 0; i < 18; i++) { const a = -18 + i * 2, b = a + 2, u = 16.6 + (i % 2) * 1.4, w = 16.6 + ((i + 1) % 2) * 1.4, c = i < 7 ? mix('#8a7a68', rust, s.rnd() * 0.5) : mix('#90979a', rust, s.rnd() * 0.25); s.quad([a, u, 18], [b, w, 18], [b, w, -18], [a, u, -18], c); } // the deck
+    s.box(17, 0.7, 12, 7, 17.9, -7, '#6e4a30', { rot: [0, 0.2, 0], skip: '-y' }); for (const x of [-1, 1]) for (const z of [-1, 1]) { s.box(3.4, 19.6, 3.4, x * 18, 9.8, z * 18, '#55585a'); s.tube([[x * 16, 17, z * 18, 0.6], [x * 17, 21, z * 19.5, 0.5], [x * 15, 24, z * 21, 0]], 4, rust, '#a0a5a6'); }
+    return s;
+  },
+  () => { // 3: a bunker of bolted steel plates, hazard stripes, rams' teeth all round
+    const s = new Shape(seeded(63), 0.04), st = '#5d6a74', dark = '#39434b', edge = '#93a1ab', Y = '#e0a916', K = '#1b1c1d';
+    SIDES.forEach((map, n) => { s.map = map; s.quad([-19, 0, 19.4], [19, 0, 19.4], [17.6, 12, 17.6], [-17.6, 12, 17.6], lit(st, 0.6), lit(st, 0.6), st, st); // sloping armour
+      s.box(17, 9, 1, -8.9, 5.8, 19.1, lit(st, 1.12), { rot: [-0.15, 0, 0] }); s.box(17, 9, 1, 8.9, 5.8, 19.1, lit(st, 0.96), { rot: [-0.15, 0, 0] }); for (const x of [-15.8, -2, 2, 15.8]) for (const y of [2.6, 9]) s.blob(x, y, 20.4 - y * 0.15, 0.95, 0.95, 0.7, edge, { detail: 0, rough: 0 });
+      s.box(37, 5.4, 2, 0, 14.6, 18, K, { skip: '-z' }); for (let i = 0; i < 6; i++) { const a = -17.6 + i * 6; s.quad([a, 12.1, 19.06], [a + 3, 12.1, 19.06], [a + 5.4, 17.1, 19.06], [a + 2.4, 17.1, 19.06], Y); }
+      for (const x of [-12, 0, 12]) { s.box(3.6, 3.6, 1.2, x, 5.8, 19.9, dark, { rot: [-0.15, 0, 0] }); s.tube([[x, 5.8, 20, 1.5], [x, 8.6, 25, 0]], 5, '#7d8a93', '#e4ebef'); } });
+    s.map = ID; s.box(36.6, 1.4, 36.6, 0, 17.3, 0, '#68757e', { skip: '-y' }); for (let i = 0; i < 36; i++) { const x = (i % 6) * 5.4 - 13.5, z = Math.floor(i / 6) * 5.4 - 13.5; s.box(3, 0.35, 0.7, x, 18.1, z, edge, { rot: [0, (i + Math.floor(i / 6)) % 2 ? 0.8 : -0.8, 0], skip: '-y' }); } // tread plate
+    for (const x of [-1, 1]) for (const z of [-1, 1]) { s.box(5, 18.6, 5, x * 17.3, 9.3, z * 17.3, dark, { top: 0.86 }); s.blob(x * 17.3, 18.6, z * 17.3, 1.4, 0.9, 1.4, edge, { detail: 0, rough: 0 }); } return s;
+  },
+];
+export const barricade = (n) => model([BARRICADE[n]().part()]);
+
+// The hole a zombie dug itself out of: a ring of loose earth around a dark middle, about 17 in radius. hard = broken tarmac around it
+export const hole = (hard) => {
+  const s = new Shape(seeded(hard ? 72 : 71), 0.12), N = 13, earth = hard ? '#4b4136' : '#4d3b26', R = [[5, 0.7, '#0d0a07'], [7.5, 2.2, lit(earth, 0.45)], [11, 3.6, earth], [14, 2, lit(earth, 1.15)], [18.5, 0.1, lit(earth, 0.8)]];
+  const pts = R.map(([r, y], i) => Array.from({ length: N }, (_, j) => { const a = (j / N) * 6.283, q = r * (1 + (s.rnd() - 0.5) * (i > 2 ? 0.4 : 0.18)); return [Math.cos(a) * q, y * (i && i < 4 ? 0.55 + s.rnd() * 0.9 : 1), Math.sin(a) * q]; }));
+  for (let j = 0; j < N; j++) { const k = (j + 1) % N; s.tri([0, 0.6, 0], pts[0][j], pts[0][k], R[0][2], undefined, undefined, [0, -9, 0]); for (let i = 0; i < 4; i++) s.quad(pts[i][j], pts[i][k], pts[i + 1][k], pts[i + 1][j], R[i][2], R[i][2], R[i + 1][2], R[i + 1][2], [0, -20, 0]); }
+  for (let i = 0; i < 16; i++) { const a = s.rnd() * 6.283, r = 9 + s.rnd() * 12, q = 0.7 + s.rnd() * 1.5; s.blob(Math.cos(a) * r, r < 15 ? 3 : 0.6, Math.sin(a) * r, q * 1.2, q, q, lit(earth, 0.7 + s.rnd() * 0.7), { detail: 0, rough: 0.2 }); }
+  if (hard) { // slabs pushed up and outwards, cracks running away
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283 + s.rnd() * 0.5, r = 13 + s.rnd() * 3, w = 5 + s.rnd() * 4; s.box(w, 1.6, w * (0.8 + s.rnd() * 0.5), Math.cos(a) * r, 3, Math.sin(a) * r, lit('#625e57', 0.85 + s.rnd() * 0.3), { rot: [Math.sin(a) * -0.5, s.rnd(), Math.cos(a) * 0.5], top: 0.92 }); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283 + s.rnd() * 0.6, l = 20 + s.rnd() * 9, b = a + (s.rnd() - 0.5) * 0.3, at = (g, r) => [Math.cos(g) * r, 0.5, Math.sin(g) * r]; s.tri(at(a - 0.05, 14), at(a + 0.05, 14), at(b, l), '#1f1c19', undefined, undefined, [0, -900, 0]); }
+  } else for (let i = 0; i < 9; i++) { const a = s.rnd() * 6.283, r = 14 + s.rnd() * 5; for (let j = 0; j < 3; j++) spike(s, [Math.cos(a) * r + j, 0.5, Math.sin(a) * r], [Math.cos(a) * (r + 2) + j * 2 - 1, 3.5 + s.rnd() * 2.5, Math.sin(a) * (r + 2)], 0.5, '#46572f', '#6c7d45'); } // torn up grass
+  return model([s.part()]);
+};
+
 // ---------- jungle ----------
 const LEAF = ['#1d4426', '#2a5a2e', '#235034'], SUN = ['#4f8a3c', '#6b9440', '#3f7d4a'];
 const vine = (s, x, z, top, len, sway, a) => s.tube([[x, top, z, 0.9], [x + Math.cos(a) * sway, top - len * 0.55, z + Math.sin(a) * sway, 0.8], [x + Math.cos(a) * sway * 0.4, top - len, z + Math.sin(a) * sway * 0.4, 0]], 3, '#33401f', '#4d6b30');

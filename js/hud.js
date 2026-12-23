@@ -15,6 +15,7 @@ export const BUILD_ICONS = {
   wall: path('M4 27h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM19 27h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H19a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM9 17h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM24 17h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z') + line('M10 14l5-9M18 14l5-9M26 14l5-9'),
   gun: path('M6 9h19v2h13v3H25v3h13v3H25v3h-6v5h6l5 9H8l5-9h2v-5H6z'),
   cannon: path('M5 17L31 5l5 10-13 7a9 9 0 1 1-15 1zM15 24a4 4 0 1 0 .1 0z', 'fill-rule="evenodd"') + line('M22 30l12 6'),
+  up: path('M20 3l14 13h-8v8H14v-8H6zM14 27h12v3.500H14zM14 33.500h12V37H14z'),
   fix: path('M7 6h19l7 6-7 3H7zM14 17h7l1 20h-9z'),
   take: path('M20 3l10 11h-6v13h-8V14h-6zM5 24h5v8h20v-8h5v13H5z'),
 };

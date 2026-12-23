@@ -12,6 +12,7 @@ export const TOUCH_ICONS = {
   menu: icon('<path d="M8 11h24M8 20h24M8 29h24"/>'),
   board: icon('<path d="M8 33V21M20 33V8M32 33V15"/>'),
   help: icon('<path d="M20 7v16M20 32v.5"/>'),
+  chat: icon('<path d="M6 8h28v19H18l-8 7v-7H6z"/>'),
   talk: icon('<rect x="15" y="5" width="10" height="18" rx="5"/><path d="M8 19a12 12 0 0 0 24 0M20 31v5"/>'),
 };
 
