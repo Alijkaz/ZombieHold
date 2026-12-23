@@ -64,7 +64,7 @@ export class Sound {
 
   ambience() {
     const c = this.ac, loop = (f, node) => { const o = this.buf[f]; if (!o) return; const s = c.createBufferSource(); s.buffer = o.b; s.loop = true; s.loopStart = 0.2; s.loopEnd = 0.2 + LOOPS[f]; s.connect(node); s.start(0, 0.2); };
-    this.nightG = c.createGain(); this.nightG.gain.value = 0.05; this.nightG.connect(this.squash); loop('night', this.nightG);
+    this.nightG = c.createGain(); this.nightG.gain.value = 0.04; this.nightG.connect(this.squash); loop('night', this.nightG);
 // the car's engine: two rough tones and some rattle, higher and louder as it revs
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const hiss = (type, freq, node) => { const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.value = freq; s.connect(f).connect(node); s.start(); return f; };
@@ -72,7 +72,7 @@ export class Sound {
     this.rainG = c.createGain(); this.rainG.gain.value = 0; this.rainG.connect(this.squash); hiss('highpass', 2600, this.rainG); hiss('bandpass', 700, this.rainG);
   }
   engine(v, revs) { if (!this.engG) return; const t = this.ac.currentTime; this.engG.gain.setTargetAtTime(v, t, 0.08); this.engF.frequency.setTargetAtTime(170 + revs * 520, t, 0.08); for (const [o, k] of this.engO) o.frequency.setTargetAtTime((34 + revs * 72) * k, t, 0.07); } // v = volume, revs = 0..1
-  rain(v) { if (this.rainG) this.rainG.gain.setTargetAtTime(v * 0.01, this.ac.currentTime, 0.6); }
+  rain(v) { if (this.rainG) this.rainG.gain.setTargetAtTime(v * 0.008, this.ac.currentTime, 0.6); }
   panner(far) { const p = this.ac.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 70; p.rolloffFactor = 1.4 / far; return p; }
 
   // o: x, y, h (position; leave out for "in my hands"), v, r, delay, key (separate gap counter)
@@ -101,7 +101,7 @@ export class Sound {
     const c = this.ac; this.x = s.x; this.y = s.y; if (!c || c.state !== 'running') return;
     const L = c.listener, set = (k, v) => { if (L[k]) L[k].value = v; }, fx = Math.cos(s.a), fy = Math.sin(s.a);
     if (L.positionX) { set('positionX', s.x); set('positionY', s.eye); set('positionZ', s.y); set('forwardX', fx); set('forwardY', 0); set('forwardZ', fy); set('upX', 0); set('upY', 1); set('upZ', 0); } else { L.setPosition(s.x, s.eye, s.y); L.setOrientation(fx, 0, fy, 0, 1, 0); }
-    if (this.nightG) { this.engine(s.running ? 0.22 / (1 + Math.hypot(s.x - s.core.x, s.y - s.core.y) / 130) : 0, 0); this.rain(s.level.theme === 'jungle' ? 1 : 0); this.nightG.gain.setTargetAtTime(s.wave ? 0.09 : 0.05, c.currentTime, 1.5); }
+    if (this.nightG) { this.engine(s.running ? 0.22 / (1 + Math.hypot(s.x - s.core.x, s.y - s.core.y) / 130) : 0, 0); this.rain(s.level.theme === 'jungle' ? 1 : 0); this.nightG.gain.setTargetAtTime(s.wave ? 0.072 : 0.04, c.currentTime, 1.5); }
     if (!me.dead && !me.air) { this.step += me.speed * s.dt; if (this.step > (me.speed > 230 ? 92 : 62)) { this.step = 0; this.foot(s.x, s.y, s.low ? 0.3 : me.speed > 230 ? 1.25 : 0.9, false, s.level); } }
     for (const p of s.players) { // teammates
       if (p.me) continue; const o = (this.mates = this.mates || new Map()).get(p.id) || { x: p.x, y: p.y, d: 0 }; const m = Math.hypot(p.x - o.x, p.y - o.y); if (m < 60 && !p.dead && !p.air) o.d += m; o.x = p.x; o.y = p.y; if (o.d > 66) { o.d = 0; this.foot(p.x, p.y, p.low ? 0.4 : 1.4, true, s.level); } this.mates.set(p.id, o);

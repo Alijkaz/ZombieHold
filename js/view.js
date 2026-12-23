@@ -6,7 +6,7 @@ import { GunView } from './gun.js';
 import { gunGeometry, heldGun, gunMat, punchMat, punchTime } from './guns.js';
 import { COLORS, playerModel, playerLeg, keeperBody, keeperHead, stallModel } from './people.js';
 import { makeCar, Smoke } from './car.js';
-import { Boxes } from './box.js';
+import { Boxes, shape } from './box.js';
 import { buildLand, dropLand, Rain, THEMES } from './land.js';
 import { Drive } from './drive.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
@@ -81,7 +81,7 @@ export class View {
     this.scene.add(this.flash, this.blast, this.glow);
     this.torch = new THREE.SpotLight('#fff1d0', 0, 900, 0.5, 0.7, 0.8); this.scene.add(this.torch, this.torch.target);
     const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(90, 3), new THREE.MeshBasicMaterial({ color: '#f2efdc', fog: false })); this.moon = moon; this.scene.add(moon);
-    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 78, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene); this.boxes = new Boxes(this.scene);
+    this.punchLight = new THREE.PointLight('#a04dff', 0, 220, 1); this.punchLight.position.set(CORE.x - 68, 34, CORE.y); this.scene.add(this.punchLight); this.car = makeCar(); this.car.g.position.set(CORE.x, 0, CORE.y); this.scene.add(this.car.g); this.smoke = new Smoke(this.scene); this.puffAt = 0; this.rain = new Rain(this.scene); this.boxes = new Boxes(this.scene);
     this.buildDynamic(); this.setLevel(0); this.film = new Drive(r); r.autoClear = false; r.info.autoReset = false; this.gun = new GunView(r); this.clear();
   }
   add(geo, material = solidMat, cast = true) { const m = new THREE.Mesh(geo, material); m.castShadow = cast; m.receiveShadow = true; this.scene.add(m); return m; }
@@ -105,7 +105,7 @@ export class View {
     this.rackMat = this.rackMat || new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#ffffff', emissiveIntensity: 0.05 }); mesh(geo, this.rackMat, 3 + (size.z * k) / 2, k).castShadow = true; g.position.set(x, 46, y); g.rotation.y = Math.PI / 2 - face; this.scene.add(g); return g;
   }
   drawCar({ now, dt, carHp = 1000, aboard, packing }) { // steam from a broken radiator, black smoke when it has taken a beating
-    const { car } = this, x = CORE.x, y = CORE.y; car.update(dt, now, car.ready, !car.ready); car.seat(aboard || []); car.punch(now, packing); punchTime.value = now / 700; this.punchLight.intensity = packing ? 30 + Math.random() * 30 : 12 + Math.sin(now / 500) * 3; if (packing && Math.random() < dt * 14) this.spray(x - 62, y, 2, '#c08aff', 120, 32);
+    const { car } = this, x = CORE.x, y = CORE.y; car.update(dt, now, car.ready, !car.ready); car.seat(aboard || []); car.punch(now, packing && shape(packing.gun), [gunMat, punchMat]); punchTime.value = now / 700; this.punchLight.intensity = packing ? 30 + Math.random() * 30 : 12 + Math.sin(now / 500) * 3; if (packing && Math.random() < dt * 5) this.spray(x - 62, y, 2, '#c08aff', 120, 32);
     if (now > this.puffAt) { const bad = carHp < 350; this.puffAt = now + (bad ? 90 : 160); if (bad) this.smoke.puff(x + 40, 30, y + (Math.random() - 0.5) * 20, { color: '#26282a', size: 12, up: 55, life: 2.4 }); else if (car.steams) this.smoke.puff(x + 48, 28, y + (Math.random() - 0.5) * 20, { size: 8 }); else if (car.ready) this.smoke.puff(x - 62, 9, y + 12, { color: '#777a76', size: 5, up: 12, vx: -26, life: 1.2 }); }
     this.smoke.draw(dt);
   }

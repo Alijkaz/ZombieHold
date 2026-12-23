@@ -9,14 +9,13 @@ const slope = (w, h, d, x, y, z, color, rz) => box(w, h, d, x, y, z, color, 0, r
 
 function bodyParts() {
   let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, p = [
-    box(112, 5, 34, 0, 11, 0, DARK), box(56, 14, 40, -6, 19, 0, PAINT), box(20, 14, 40, -46, 21, 0, PAINT), // sills, doors, tail
+    box(112, 5, 34, 0, 11, 0, DARK), box(56, 14, 40, -6, 19, 0, PAINT), // sills, doors. The tail comes later
     box(8, 13, 40, 53, 19, 0, PAINT), box(30, 12, 3, 36, 20, 18.5, PAINT), box(30, 12, 3, 36, 20, -18.5, PAINT), box(28, 3, 34, 37, 14, 0, '#2a2622'), // nose, wings, floor of the engine bay
-    box(76, 3, 41, -18, 27, 0, FADED), box(4, 9, 38, 21, 28, 0, DARK), // belt line, dashboard
+    box(56, 3, 41, -8, 27, 0, FADED), box(4, 9, 38, 21, 28, 0, DARK), // belt line, dashboard
     box(68, 3, 38, -22, 48, 0, FADED), box(66, 1.5, 34, -22, 50, 0, RUST2), // roof
     slope(3, 23, 3, 16, 38, 18, PAINT, 0.5), slope(3, 23, 3, 16, 38, -18, PAINT, 0.5), // windscreen posts
     box(116, 3, 38, 0, 12, 0, '#8b8d88'), box(3, 6, 40, 58, 14, 0, '#9c9e98'), box(3, 6, 40, -57.5, 14, 0, '#6d6a64'), // bumpers
     box(1.5, 7, 22, 57.2, 21.5, 0, DARK), ...[-2.4, 0, 2.4].map((y) => box(1.7, 0.8, 22, 57.4, 21.5 + y, 0, '#a5a79f')), // grille
-    box(2, 5, 13, -56.8, 20, 0, '#d8d3bd'), // number plate
     box(18, 4, 34, 3, 24, 0, SEAT), slope(4, 17, 15, -6, 32, 9, SEAT, 0.15), slope(4, 17, 15, -6, 32, -9, SEAT, 0.15), box(16, 4, 34, -26, 24, 0, SEAT), slope(4, 15, 34, -35, 31, 0, SEAT, 0.15), // seats
     at(new THREE.TorusGeometry(5, 0.8, 5, 12).rotateY(Math.PI / 2).rotateZ(0.4), 15, 32, -9, DARK),
   ];
@@ -56,12 +55,21 @@ export function makeCar() {
   };
   const lampMat = new THREE.MeshBasicMaterial({ color: '#55564f' }), lamps = [15, -15].map((z) => { const m = new THREE.Mesh(round(3.8, 1.2, 10).rotateY(Math.PI / 2), lampMat); m.position.set(58.3, 21.5, z); shell.add(m); return m; });
   const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 4, 8), new THREE.MeshBasicMaterial({ color: '#ffd08a' })); lantern.position.set(8, 53, 12); shell.add(lantern); put(model([box(4.5, 1, 4.5, 8, 50.6, 12, DARK), box(4.5, 1, 4.5, 8, 55.4, 12, DARK)]), 0, 0, 0, shell);
-  // Pack a Punch in the trunk: tailgate down, a humming violet machine inside
-  const trunk = new THREE.Group(), glow = new THREE.MeshBasicMaterial({ color: '#a04dff' }); shell.add(trunk); trunk.visible = false;
-  put(model([box(13, 1.6, 34, -64, 14.5, 0, FADED), box(12, 0.6, 30, -64, 15.6, 0, '#3a3440'), box(3, 24, 34, -58, 30, 0, '#2a2530'), box(5, 3, 36, -58.5, 42.5, 0, '#5a4a28'), ...[-15.5, 15.5].map((z) => box(5, 24, 3, -58.5, 30, z, '#5a4a28')), // frame
-    ...[-9, 0, 9].map((z) => box(3, 4, 5, -60, 21, z, '#8b8d88')), box(4, 2, 26, -61, 17, 0, '#6d6a64'), cyl(1.4, 1.4, 16, -56, 52, 13, '#8b8d88', 8), cyl(1.4, 1.4, 12, -56, 50, -13, '#8b8d88', 8)]), 0, 0, 0, trunk);
-  const cogs = [[-6, 32, 6], [6, 34, 4.5]].map(([z, y, r]) => { const m = new THREE.Mesh(model([at(round(r, 1.5, 9).rotateY(Math.PI / 2), 0, 0, 0, '#c4a05a'), ...[0, 1, 2, 3].map((i) => ({ ...box(1.4, r * 2.5, 1.6, 0, 0, 0, '#c4a05a'), g: new THREE.BoxGeometry(1.4, r * 2.5, 1.6).rotateX((i * Math.PI) / 4) }))]), solidMat); m.position.set(-60.4, y, z); trunk.add(m); return m; });
-  const core = new THREE.Mesh(new THREE.BoxGeometry(0.8, 20, 27), glow); core.position.set(-59.7, 30, 0); trunk.add(core);
+  // The tail: closed in the film. In the game it's open, with Pack a Punch in it: a press between two pillars, over a bed where your gun lies
+  const tail = put(model([box(20, 14, 40, -46, 21, 0, PAINT), box(20, 3, 41, -46, 27, 0, FADED), box(2, 5, 13, -56.8, 20, 0, '#d8d3bd')]), 0, 0, 0, shell), trunk = new THREE.Group(); shell.add(trunk); trunk.visible = false;
+  const IRON = '#3d4145', STEEL = '#8b8d88', BRASS = '#b08a45', glow = new THREE.MeshBasicMaterial({ color: '#a04dff' }), lit = (geo, to = trunk) => { const m = new THREE.Mesh(geo, glow); to.add(m); return m; };
+  put(model([box(20, 2, 40, -46, 14.5, 0, DARK), box(1.5, 32, 35, -36.6, 30, 0, '#24232a'), // floor, back wall
+    ...[-1, 1].flatMap((e) => [box(20, 14, 4, -46, 21, e * 18, PAINT), box(20, 3, 4.5, -46, 27, e * 18.2, FADED), box(4, 28, 4, -44, 30, e * 12.5, IRON), box(5, 2, 5, -44, 23.5, e * 12.5, BRASS), box(5, 2, 5, -44, 37, e * 12.5, BRASS), slope(20.5, 0.8, 0.8, -62.5, 21.5, e * 16.6, STEEL, 0.8)]), // sides, pillars, chains of the tailgate
+    box(15, 1.8, 35, -65, 13.2, 0, FADED), box(13, 0.5, 31, -65, 14.3, 0, '#2b2a30'), ...[-10, 0, 10].map((z) => box(12, 0.6, 1.2, -65, 14.7, z, STEEL)), // tailgate
+    box(13, 6, 27, -46, 18.5, 0, IRON), box(14, 1.2, 28, -46, 21.8, 0, STEEL), ...[-9, 9].map((z) => box(9, 2.2, 2, -47, 23, z, BRASS)), ...[-10, -5, 5, 10].map((z) => box(0.6, 1.4, 1.4, -52.7, 18.5, z, BRASS)), // bed, rests for the gun, bolts
+    box(13, 5, 31, -45, 44, 0, IRON), box(0.8, 1.2, 31, -51.8, 42.2, 0, BRASS), ...[-6, 6].map((z) => cyl(1.3, 1.3, 9, -45, 39, z, STEEL, 8))]), 0, 0, 0, trunk); // the head it hangs from, two pistons
+  const press = put(model([box(9, 4, 20, 0, 0, 0, STEEL), box(9.4, 1, 20.4, 0, 1.6, 0, BRASS), box(7, 1.2, 17, 0, -2.4, 0, IRON), ...[-6, 6].map((z) => cyl(0.9, 0.9, 8, 0, 5, z, '#c9cbc6', 8))]), -46, 36, 0, trunk);
+  const cogs = [-1, 1].map((e) => { const m = put(model([at(round(3.4, 1.4, 9).rotateY(Math.PI / 2), 0, 0, 0, BRASS), at(round(1.2, 2, 6).rotateY(Math.PI / 2), 0, 0, 0, IRON), ...[0, 1, 2, 3].map((i) => at(new THREE.BoxGeometry(1.3, 8.6, 1.3).rotateX((i * Math.PI) / 4), 0, 0, 0, BRASS))]), -52.5, 44, e * 10, trunk); return m; });
+  for (const z of [-8, -4, 0, 4, 8]) lit(cyl(0.7, 0.7, 17, -38.2, 31, z, '#fff', 8).g).position.set(-38.2, 31, z); lit(new THREE.BoxGeometry(0.6, 1.2, 9)).position.set(-52.7, 18.5, 0); for (const e of [-1, 1]) lit(new THREE.BoxGeometry(0.7, 17, 0.7)).position.set(-56, 37, e * 16.2); // tubes behind it, a slot, strips beside the opening
+  const board = document.createElement('canvas'); board.width = 512; board.height = 96; const pen = board.getContext('2d'), sign = new THREE.CanvasTexture(board); sign.colorSpace = THREE.SRGBColorSpace; sign.anisotropy = 4;
+  const paint = () => { pen.shadowBlur = 0; pen.fillStyle = '#17121f'; pen.fillRect(0, 0, 512, 96); pen.font = "700 66px 'Barlow Condensed', sans-serif"; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.shadowColor = '#a04dff'; pen.shadowBlur = 16; pen.fillStyle = '#d9b3ff'; for (let i = 0; i < 2; i++) pen.fillText('PACK A PUNCH', 256, 51, 470); sign.needsUpdate = true; }; paint(); document.fonts?.ready.then(paint);
+  put(model([box(1.6, 7.6, 37, -57, 53.4, 0, BRASS), ...[-13, 13].map((z) => box(3, 1.5, 1.5, -55, 51, z, IRON))]), 0, 0, 0, trunk); const words = new THREE.MeshBasicMaterial({ map: sign }), face = new THREE.Mesh(new THREE.PlaneGeometry(35, 6.4).rotateY(-Math.PI / 2), words); face.position.set(-57.9, 53.4, 0); trunk.add(face);
+  const work = put(new THREE.BufferGeometry(), 0, 0, 0, trunk); work.visible = false; work.rotation.y = Math.PI / 2; let since = 0;
   const crew = new THREE.Group(); shell.add(crew);
   return {
     g, shell, wheels, lamps, open: 1, key: '',
@@ -75,8 +83,12 @@ export function makeCar() {
       const key = colors.join(); if (key === this.key) return; this.key = key; for (const m of crew.children) m.geometry.dispose(); crew.clear();
       colors.slice(0, 8).forEach((c, i) => { const [x, z, up] = seats[i]; const k = up ? 0.95 : 0.72; put(playerModel(c), x, (up ? 51 : 24) - 16 * k, z, crew).scale.setScalar(k); });
     },
-    punch(now, busy) { // the cogs race and the light flickers while a gun is in there
-      trunk.visible = true; const k = busy ? 0.6 + Math.random() * 0.4 : 0.5 + Math.sin(now / 500) * 0.12; glow.color.setRGB(0.42 * k, 0.12 * k, 0.8 * k); cogs[0].rotation.x = now / (busy ? 90 : 900); cogs[1].rotation.x = -now / (busy ? 68 : 680);
+    // gun = { geo, k } while one is in there, mats = how it looks before and after. It slides in, gets hit a few times and comes out again
+    punch(now, gun, mats) {
+      tail.visible = false; trunk.visible = true; if (!gun) since = 0; else since = since || now; const t = gun ? (now - since) / 1000 : 0, ease = (q) => { q = Math.max(0, Math.min(1, q)); return q * q * (3 - 2 * q); };
+      const end = window.S.PUNCH.time, hits = gun && t > 0.7 && t < end - 0.6, beat = ((t - 0.4) % 0.5) / 0.5, down = hits ? (beat < 0.15 ? 1 - beat / 0.3 : beat < 0.75 ? 0.5 * (1 - ease((beat - 0.15) / 0.6)) : ease((beat - 0.75) / 0.25)) : 0; press.position.y = 36 - down * 7.5;
+      const k = gun ? 0.75 + down * 0.6 : 0.55 + Math.sin(now / 500) * 0.12; glow.color.setRGB(0.5 * k, 0.16 * k, k); words.color.setScalar(gun ? 1 : 0.85); cogs.forEach((c, i) => { c.rotation.x = (i ? -now : now) / (gun ? 90 : 900); });
+      work.visible = !!gun; if (gun) { const out = 1 - ease(t / 0.6) + ease((t - end + 0.5) / 0.5); work.geometry = gun.geo; work.material = mats[t > end / 2 ? 1 : 0]; work.scale.setScalar(gun.k * 0.56); work.position.set(-46.5 - out * 18, 26.5 + Math.sin(out * 3) * 2, 0); }
     },
     // idle = engine on, open = bonnet up
     update(dt, now, idle, open) {

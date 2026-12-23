@@ -64,7 +64,7 @@ const gunMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#0e1
 const own = { value: 0 };
 gunMat.onBeforeCompile = (s) => { s.uniforms.uOwn = own; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uOwn;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n    totalEmissiveRadiance += vColor.rgb * uOwn + vec3(0.006, 0.018, 0.015);'); };
 const shapes = []; // per gun: its geometry, centred, and how big to draw it
-function shape(i) {
+export function shape(i) {
   if (shapes[i] || !GUNS[i]) return shapes[i]; const geo = gunGeometry(i), size = new THREE.Vector3(), c = new THREE.Vector3(); geo.computeBoundingBox(); geo.boundingBox.getSize(size); geo.boundingBox.getCenter(c); geo.translate(-c.x, -c.y, -c.z);
   return (shapes[i] = { geo, k: Math.min(47 / size.x, 27 / size.y) });
 }

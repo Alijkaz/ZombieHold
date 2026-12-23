@@ -574,7 +574,7 @@ function frame(now) {
       }
       const g = GUNS[mine[6]]; $('cross').style.setProperty('--gap', Math.round(4 + (Math.tan(g.spread * (stance & 32 ? 0.5 : 1)) / Math.tan((view.fov * Math.PI) / 360)) * innerHeight / 2) + 'px'); $('cross').hidden = !!mine[7] || wheel.isOpen;
     }
-    scene.boxes = cur.bx.map(([state, gun, left]) => ({ state, gun, left })); scene.packing = cur.p.some((q) => q[17]); scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
+    scene.boxes = cur.bx.map(([state, gun, left]) => ({ state, gun, left })); const inside = cur.p.find((q) => q[17]); scene.packing = inside && { gun: inside[6] }; scene.core = CORE; scene.carHp = cur.core; scene.running = cur.pt.every((q) => q[2]) && cur.ph !== 'drive'; scene.aboard = cur.p.filter((q) => q[14]).map((q) => View.color(q[0]));
     snd.frame(scene, { speed: Math.hypot(me.vx, me.vy), air: me.vz !== 0, hp: mine ? mine[5] : 100, dead: !mine || !!mine[7] }); voice.frame(scene.players); for (const p of scene.players) p.talking = voice.isTalking(p.id); $('talk').hidden = !voice.live; drawRadar(scene); if (touch.on) touchHud(scene);
     mark = Math.max(0, mark - dt * 5); pain = Math.max(0, pain - dt * 2); bite = Math.max(0, bite - dt * 1.2);
     $('board').hidden = !keys.Tab; $('mark').style.opacity = mark; $('pain').style.opacity = Math.max(pain * 0.7, mine && mine[5] < 35 ? 0.45 : 0);
