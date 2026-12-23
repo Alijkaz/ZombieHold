@@ -119,11 +119,12 @@ function onEvent(e) {
   else if (k === 'burst') { view.boom(e[1], e[2], NADE.radius); snd.play('blast', { x: e[1], y: e[2], h: 8 }); }
   else if (k === 'bounce') snd.play('bounce', { x: e[1], y: e[2], h: e[3] });
   else if (k === 'throw') { if (e[1] !== myId) { const p = cur.pm.get(e[1]); if (p) snd.play('toss', { x: p[2], y: p[3], h: 40 }); } }
-  else if (k === 'die') { view.die(e[1], e[2], e[3], e[4]); const r = [1, 1.2, 0.7][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
+  else if (k === 'hurt') view.hurt(...e.slice(1));
+  else if (k === 'die') { view.die(...e.slice(1)); const r = [1, 1.2, 0.7][e[3]]; snd.play('zdie', { x: e[1], y: e[2], r }); snd.play('fall', { x: e[1], y: e[2], h: 2, r: e[3] === 2 ? 0.75 : 1, delay: 0.38 }); }
   else if (k === 'help') { const p = cur.pm.get(e[1]); if (p) { view.help(e[1]); helps.set(e[1], performance.now()); snd.play('help', { ...(e[1] === myId ? {} : { x: p[2], y: p[3], h: 44 }), r: [0.84, 0.96, 0.78, 1.05, 0.9][e[1] % 5], key: e[1] }); if (e[1] !== myId) feed.push({ m: `${p[1]} needs help!`, at: performance.now() }); } }
   else if (k === 'core') { view.quake(CORE.x, CORE.y, 0.3); snd.play('core', CORE); }
   else if (k === 'hit') {
-    view.puff(e[2], e[3], e[6]); const at = { x: e[2], y: e[3], h: e[6] }; snd.play(e[4] ? 'skull' : 'flesh', at); if (!e[5]) snd.play('zhurt', at);
+    const at = { x: e[2], y: e[3], h: e[6] }; snd.play(e[4] ? 'skull' : 'flesh', at); if (!e[5]) snd.play('zhurt', at);
     if (e[1] === myId) { mark = 1; $('mark').style.setProperty('--c', e[5] ? '#ff4a38' : e[4] ? '#ffd84a' : '#fff'); snd.tick(e[5] > 0, e[4] > 0); }
   } else if (k === 'bite') { snd.play('chomp', { x: e[2], y: e[3], h: 38 }); if (e[1] === myId) { bite = 1; biteAt = [e[2], e[3]]; snd.play('hurt'); } }
 }

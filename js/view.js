@@ -27,8 +27,11 @@ const playerModel = (c) => model([
 const playerLeg = model([box(7, 13, 6, 0, -7, 0, '#39404d'), box(10, 4, 7, 1.5, -14.5, 0, '#191714')]);
 const ZSKIN = ['#8aa85c', '#c0a548', '#7d93a6'], ZCLOTH = ['#4a5b6b', '#7a3f33', '#40354a'], ZPANTS = ['#3a352e', '#2c3440', '#241f2a'];
 const zBody = (t) => model([
-  box(9, 18, 16, 1, 25, 0, ZCLOTH[t], 0, -0.15), box(9.5, 5, 7, 2, 21, 4, '#5a1712', 0, -0.15), box(11, 11, 11, 5, 40, 0, ZSKIN[t], 0, -0.1),
-  box(1, 2.5, 2.5, 11, 41, -3, '#ff2a1a'), box(1, 2.5, 2.5, 11, 41, 3, '#ff2a1a'), box(1, 2, 6, 10.6, 36.5, 0, '#2a0d0b'),
+  box(9, 18, 16, 1, 25, 0, ZCLOTH[t], 0, -0.15), box(9.5, 5, 7, 2, 21, 4, '#5a1712', 0, -0.15), box(6, 4, 6, 3.5, 34.5, 0, '#5a0f0b'),
+]);
+const zHead = (t) => model([ // turns around the neck at (3, 35)
+  box(11, 11, 11, 2, 5, 0, ZSKIN[t], 0, -0.1),
+  box(1, 2.5, 2.5, 8, 6, -3, '#ff2a1a'), box(1, 2.5, 2.5, 8, 6, 3, '#ff2a1a'), box(1, 2, 6, 7.6, 1.5, 0, '#2a0d0b'),
 ]);
 const zArm = (t) => model([box(18, 4.5, 4.5, 9, 0, 0, ZSKIN[t]), box(7, 5.5, 5.5, 3, 0, 0, ZCLOTH[t])]);
 const zLeg = (t) => model([box(6, 16, 6, 0, -8, 0, ZPANTS[t]), box(9, 3, 6.5, 1.5, -15, 0, '#1d1a17')]);
@@ -78,6 +81,12 @@ const s_now = () => performance.now() / 1000;
 const nadeModel = model([ball(3.4, 0, 0, 0, '#4d5d33'), cyl(1.3, 1.5, 2, 0, 3.6, 0, '#8a9296', 8), box(1.2, 4.5, 1.4, 1.9, 2.2, 0, '#8a9296', 0, 0.35), box(7.2, 0.7, 7.2, 0, 0, 0, '#3c4928')]);
 const XAXIS = new THREE.Vector3(1, 0, 0);
 const compose = (x, y, z, rx, ry, rz, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(v.set(x, y, z), q.setFromEuler(eu.set(rx, ry, rz)), sc.set(sx, sy, sz));
+
+// position, speed, stiffness, damping of the parts of a zombie that swing when it's shot
+const SPRINGS = [['lx', 'vx', 150, 13], ['ly', 'vy', 150, 13], ['tw', 'vt', 120, 11], ['nod', 'vn', 210, 13], ['roll', 'vr', 210, 13]];
+const blocked = (x, y, a) => [22, 46].some((d) => S.mapSolid(Math.floor((x + Math.cos(a) * d) / T), Math.floor((y + Math.sin(a) * d) / T))); // is there a wall within a body's length?
+const axis = new THREE.Vector3(), tiltQ = new THREE.Quaternion();
+const tilt = (x, y) => { const d = Math.hypot(x, y); return d < 1e-4 ? tiltQ.identity() : tiltQ.setFromAxisAngle(axis.set(y / d, 0, -x / d), d); }; // lean over towards map direction (x, y), by its length in radians
 
 export class View {
   static color(id) { return COLORS[id % COLORS.length]; }
@@ -137,7 +146,7 @@ export class View {
   }
 
   buildDynamic() {
-    this.zm = [0, 1, 2].map((t) => ({ body: this.inst(zBody(t), MAX_Z, solidMat, true, true), arm: this.inst(zArm(t), MAX_Z * 2, solidMat, true, true), leg: this.inst(zLeg(t), MAX_Z * 2) }));
+    this.zm = [0, 1, 2].map((t) => ({ body: this.inst(zBody(t), MAX_Z, solidMat, true, true), head: this.inst(zHead(t), MAX_Z, solidMat, true, true), arm: this.inst(zArm(t), MAX_Z * 2, solidMat, true, true), leg: this.inst(zLeg(t), MAX_Z * 2) }));
     this.bm = { wall: this.inst(wallModel(), 1500), base: this.inst(baseModel(), 600), gun: this.inst(gunHead(), 600), cannon: this.inst(cannonHead(), 600) };
     const bar = new THREE.PlaneGeometry(1, 1); // hp bars, drawn over everything
     const barMat = () => new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true, fog: false });
@@ -148,6 +157,7 @@ export class View {
     this.boomM = this.inst(new THREE.IcosahedronGeometry(1, 2), 40, glowMat('#ff8a35', 0.7), false);
     this.gibM = this.inst(new THREE.BoxGeometry(1, 1, 1), 400, new THREE.MeshLambertMaterial(), false, true);
     this.bloodM = this.inst(new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2), 240, new THREE.MeshLambertMaterial({ color: '#5a1410', transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), false); this.bloodM.receiveShadow = true;
+    this.woundM = this.inst(new THREE.BoxGeometry(1, 1, 1), 1600, new THREE.MeshLambertMaterial({ color: '#6b0d08' }), false);
     // build preview
     const line = (o) => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: o, depthWrite: false });
     this.range = this.add(new THREE.RingGeometry(0.985, 1, 64).rotateX(-Math.PI / 2), line(0.6), false);
@@ -187,17 +197,34 @@ export class View {
     if (!own) { this.flash.position.set(A.x, A.y + 8, A.z); this.flash.intensity = 60; }
   }
   help(id) { const p = this.players.get(id); if (p) p.help = 3; }
-  puff(x, y, h) { this.spray(x, y, 4, '#7a1a14', 70, h); }
+  // A bullet hits a body: it jerks away from the shot, the head snaps, blood leaves on the far side and a wound stays.
+  hurt(id, x, y, h, a, head, push) {
+    this.jet(x, y, h, a, 2 + Math.round(push * 3), 130 + push * 60); if (head) this.jet(x, y, h, a, 5, 200);
+    if (Math.random() < 0.3 + push * 0.2) { const d = 14 + Math.random() * 34; this.splat(x + Math.cos(a) * d, y + Math.sin(a) * d, 3 + Math.random() * 5 * push, a); }
+    const st = this.zs.get(id); if (!st) return; const z = ZOMBIES[st.type], k = z.r / 14, rel = a - st.a, soft = 1 / k ** 2; st.hit = 1; // big ones hardly move
+    st.vx = Math.max(-9, Math.min(9, st.vx + Math.cos(a) * push * 3.2 * soft)); st.vy = Math.max(-9, Math.min(9, st.vy + Math.sin(a) * push * 3.2 * soft)); st.vt += (Math.random() - 0.5) * push * 7 * soft;
+    const snap = push * (head ? 15 : 4) * soft; st.vn = Math.max(-22, Math.min(22, st.vn - Math.cos(rel) * snap)); st.vr = Math.max(-22, Math.min(22, st.vr + Math.sin(rel) * snap));
+    const c = -Math.cos(rel), n = -Math.sin(rel), side = (Math.random() - 0.5) * 7; // the side of the body facing the shooter
+    st.wounds.push(head ? [2 + c * 5.6 - n * side * 0.6, Math.max(1, Math.min(9, (h * 46) / z.h - 35)), n * 5.6 + c * side * 0.6, 1.6 + Math.random(), 1] : [1 + c * 4.6 - n * side * 0.5, Math.max(18, Math.min(32, (h * 46) / z.h)), n * 8 + c * side, 1.8 + Math.random() * 1.4, 0]); if (st.wounds.length > 9) st.wounds.shift();
+  }
+  jet(x, y, h, a, n, speed) { // drops thrown along the direction of the shot, a few straight back
+    for (let i = 0; i < n; i++) { const b = a + (Math.random() - 0.5) * 0.9 + (Math.random() < 0.2 ? Math.PI : 0), s = speed * (0.35 + Math.random() * 0.8); this.gibs.push({ x, y, h, vx: Math.cos(b) * s, vy: Math.sin(b) * s, vh: 20 + Math.random() * 110, s: 0.9 + Math.random() * 2, c: Math.random() < 0.5 ? '#8a1610' : '#5f0d09', life: 0.5 + Math.random() * 0.4 }); }
+    if (this.gibs.length > 400) this.gibs.splice(0, this.gibs.length - 400);
+  }
+  splat(x, y, r, a) { this.blood[this.bloodAt] = compose(x, 0.6, y, 0, -a, 0, r * (1.2 + Math.random()), 1, r); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true; }
 
   fire(gun) { this.gun.fire(gun); this.flash.position.copy(this.cam.localToWorld(v.set(6, -4, -40))); this.flash.intensity = 60; }
   quake(x, y, s) { this.shake = s; this.shakeAt = { x, y }; }
   boom(x, y, r) {
     if (r > 100) { this.quake(x, y, 0.4); this.spray(x, y, 26, '#4a4238', 330); this.blood[this.bloodAt] = compose(x, 0.5, y, 0, 0, 0, 34, 1, 34); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true; } this.booms.push({ x, y, r, life: 0.35 }); this.blast.position.set(x, 50, y); this.blast.intensity = 160; this.spray(x, y, 10, '#5a5046', 220); }
-  die(x, y, type, id) {
-    const st = this.zs.get(id); this.corpses.push({ id, type, x, y, a: st ? st.a : 0, t: 0, side: Math.random() - 0.5, back: Math.random() < 0.7 ? 1 : -1 }); if (this.corpses.length > 60) this.corpses.shift();
+  die(x, y, type, id, a = 0, push = 1, head = 0) { // the body goes down the way the shot pushed it; explosions throw it
+    const st = this.zs.get(id) || this.fresh(type, a + Math.PI), soft = 14 / ZOMBIES[type].r, blast = push >= 2, fa = blocked(x, y, a) ? a + Math.PI : a; // no room to fall that way: drop towards the shooter
+    this.corpses.push({ id, type, st, x, y, a, fa, h: 0, t: 0, side: Math.random() - 0.5, back: Math.cos(fa - st.a) < 0 ? 1 : -1, v: (blast ? push * 65 : 25 + push * 45) * soft, vh: blast ? push * 62 * soft : 0, spin: blast ? (Math.random() - 0.5) * 8 : 0, nohead: head }); if (this.corpses.length > 60) this.corpses.shift();
+    if (head) { const h = ZOMBIES[type].h * 0.86; this.spray(x, y, 7, ZSKIN[type], 120, h); this.spray(x, y, 9, '#7a1a14', 150, h); this.jet(x, y, h, a, 10, 240); }
     const k = ZOMBIES[type].r / 14; this.spray(x, y, type === 2 ? 12 : 5, '#7a1a14', 130 * k); this.spray(x, y, 3, ZSKIN[type], 110 * k);
     this.blood[this.bloodAt] = compose(x, 0.6, y, 0, Math.random() * 6, 0, 14 * k + Math.random() * 10, 1, 11 * k + Math.random() * 8); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true;
   }
+  fresh(type, a) { return { type, a, hp: 100, hit: 0, walk: Math.random() * 6, born: 0, wounds: [], lx: 0, ly: 0, vx: 0, vy: 0, tw: 0, vt: 0, nod: 0, vn: 0, roll: 0, vr: 0 }; } // l = lean, tw = twist, nod/roll = head, v.. = their speeds
   spray(x, y, n, color, speed, h = 24) {
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = speed * (0.3 + Math.random() * 0.7); this.gibs.push({ x, y, h, vx: Math.cos(a) * s, vy: Math.sin(a) * s, vh: 80 + Math.random() * 160, s: 1.5 + Math.random() * 4, c: color, life: 0.9 + Math.random() * 0.5 }); }
     if (this.gibs.length > 400) this.gibs.splice(0, this.gibs.length - 400);
@@ -236,36 +263,44 @@ export class View {
   near(x, y) { return Math.max(0.22, Math.min(1.3, Math.hypot(x - this.cam.position.x, y - this.cam.position.z) / 260)); }
 
   drawZombies({ zombies, dt, now }) {
-    const n = [0, 0, 0], t = now / 1000, seen = new Set(), dead = new Set(this.corpses.map((c) => c.id));
+    const n = [0, 0, 0], t = now / 1000, step = Math.min(dt, 0.04), seen = new Set(), dead = new Set(this.corpses.map((c) => c.id)); this.wounds = 0;
     for (const z of zombies) {
       if (dead.has(z.id)) continue; // already falling
       const m = this.zm[z.type], i = n[z.type]; if (i >= MAX_Z) continue; n[z.type]++; seen.add(z.id);
-      let st = this.zs.get(z.id); if (!st) this.zs.set(z.id, (st = { a: Math.atan2(CORE.y - z.y, CORE.x - z.x), hp: z.hp, hit: 0, walk: z.id, born: 0 }));
-      if (z.hp < st.hp) st.hit = 1; st.hp = z.hp; st.hit = Math.max(0, st.hit - dt * 7); st.born = Math.min(1, st.born + dt * 3);
+      let st = this.zs.get(z.id); if (!st) this.zs.set(z.id, (st = this.fresh(z.type, Math.atan2(CORE.y - z.y, CORE.x - z.x))));
+      if (z.hp < st.hp) st.hit = 1; st.hp = z.hp; for (const [p, w, stiff, damp] of SPRINGS) { st[w] -= (st[p] * stiff + st[w] * damp) * step; st[p] += st[w] * step; } st.hit = Math.max(0, st.hit - dt * 7); st.born = Math.min(1, st.born + dt * 3);
       const speed = Math.hypot(z.dx, z.dy), moving = speed > 0.8;
       if (moving) { const d = Math.atan2(z.dy, z.dx) - st.a; st.a += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 8); }
       st.walk += dt * (moving ? 3 + speed * 1.1 : 0);
       const k = (ZOMBIES[z.type].r / 14) * (z.type === 2 ? 1.2 : 1) * st.born, sw = Math.sin(st.walk), bite = moving ? 0 : Math.sin(t * 9 + z.id) * 0.5;
-      rootM.compose(v.set(z.x, 0, z.y), q.setFromEuler(eu.set(sw * 0.07, -st.a, moving ? 0 : -0.12 + bite * 0.12, 'YXZ')), sc.set(k, k, k * (z.type === 2 ? 1.2 : 1))); eu.order = 'XYZ';
+      const flail = Math.min(1, Math.hypot(st.lx, st.ly) * 3);
+      rootM.compose(v.set(z.x + st.lx * 14, 0, z.y + st.ly * 14), q.setFromEuler(eu.set(sw * 0.07, -st.a + st.tw, moving ? 0 : -0.12 + bite * 0.12, 'YXZ')).premultiply(tilt(st.lx, st.ly)), sc.set(k, k, k * (z.type === 2 ? 1.2 : 1))); eu.order = 'XYZ';
       m.body.setMatrixAt(i, rootM);
       for (const e of [0, 1]) {
         const side = e ? 1 : -1;
-        m.arm.setMatrixAt(i * 2 + e, compose(3, 30, side * 9, 0, 0, 0.12 + sw * side * 0.15 + bite).premultiply(rootM)); m.leg.setMatrixAt(i * 2 + e, compose(0, 16.5, side * 4.5, 0, 0, moving ? sw * side * 0.6 : 0).premultiply(rootM));
+        m.arm.setMatrixAt(i * 2 + e, compose(3, 30, side * 9, 0, side * flail * -0.7, 0.12 + sw * side * 0.15 + bite - flail * 0.6).premultiply(rootM)); m.leg.setMatrixAt(i * 2 + e, compose(0, 16.5, side * 4.5, 0, 0, moving ? sw * side * 0.6 : 0).premultiply(rootM));
       }
-      const f = 1 + st.hit * 3; col.setRGB(f, f, f); m.body.setColorAt(i, col); m.arm.setColorAt(i * 2, col); m.arm.setColorAt(i * 2 + 1, col);
+      const headM = compose(3, 35, 0, st.roll, 0, st.nod).premultiply(rootM); m.head.setMatrixAt(i, headM); this.drawWounds(st, rootM, headM);
+      const f = 1 + st.hit * 0.9; col.setRGB(f, f, f); m.body.setColorAt(i, col); m.head.setColorAt(i, col); m.arm.setColorAt(i * 2, col); m.arm.setColorAt(i * 2 + 1, col);
       if (z.hp < 100) this.bar(z.x, z.y, 58 * k, z.type === 2 ? 44 : 28, z.hp / 100, '#ff4a38');
     }
     this.corpses = this.corpses.filter((c) => (c.t += dt) < 3);
     for (const c of this.corpses) { // topple over, lie there, sink away
       const m = this.zm[c.type], i = n[c.type]; if (i >= MAX_Z) continue; n[c.type]++;
-      const f = Math.min(1, c.t / 0.45), fall = f * f * 1.5 * c.back, k = (ZOMBIES[c.type].r / 14) * (c.type === 2 ? 1.2 : 1), flop = Math.min(1, c.t / 0.6);
-      rootM.compose(v.set(c.x, 5 * f - Math.max(0, c.t - 2.3) * 22, c.y), q.setFromEuler(eu.set(c.side * f, -c.a, fall, 'YXZ')), sc.set(k, k, k)); eu.order = 'XYZ'; m.body.setMatrixAt(i, rootM);
+      const f = Math.min(1, c.t / 0.42), fall = f * f * 1.5, k = (ZOMBIES[c.type].r / 14) * (c.type === 2 ? 1.2 : 1), flop = Math.min(1, c.t / 0.6), st = c.st;
+      if (c.v > 1) { const x = c.x + Math.cos(c.a) * c.v * dt, y = c.y + Math.sin(c.a) * c.v * dt; if (blocked(x, y, c.a) || blocked(x, y, c.fa)) c.v = 0; else { c.x = x; c.y = y; } c.v *= Math.exp(-dt * (c.h > 0 ? 0.6 : 5)); }
+      if (c.vh || c.h > 0) { c.vh -= 480 * dt; c.h += c.vh * dt; if (c.h <= 0) { c.h = c.vh = c.spin = 0; } } st.tw += c.spin * dt;
+      rootM.compose(v.set(c.x, c.h + 5 * f - Math.max(0, c.t - 2.3) * 22, c.y), q.setFromEuler(eu.set(c.side * f, -st.a + st.tw, 0, 'YXZ')).premultiply(tilt(Math.cos(c.fa) * fall, Math.sin(c.fa) * fall)), sc.set(k, k, k)); eu.order = 'XYZ'; m.body.setMatrixAt(i, rootM);
+      const headM = compose(3, 35, 0, c.side * f, 0, st.nod + 0.35 * f * c.back, c.nohead ? 0.001 : 1).premultiply(rootM); m.head.setMatrixAt(i, headM); this.drawWounds(st, rootM, c.nohead ? null : headM);
       for (const e of [0, 1]) { const side = e ? 1 : -1; m.arm.setMatrixAt(i * 2 + e, compose(3, 30, side * 9, 0, side * -0.7 * flop, 0.12 + flop * 1.1 * c.back).premultiply(rootM)); m.leg.setMatrixAt(i * 2 + e, compose(0, 16.5, side * 4.5, side * -0.2 * flop, 0, side * 0.25 * flop).premultiply(rootM)); }
-      col.setRGB(1, 1, 1); m.body.setColorAt(i, col); m.arm.setColorAt(i * 2, col); m.arm.setColorAt(i * 2 + 1, col);
+      col.setRGB(1, 1, 1); m.body.setColorAt(i, col); m.head.setColorAt(i, col); m.arm.setColorAt(i * 2, col); m.arm.setColorAt(i * 2 + 1, col);
     }
-    this.zm.forEach((m, i) => { m.body.count = n[i]; m.arm.count = m.leg.count = n[i] * 2; for (const x of [m.body, m.arm, m.leg]) x.instanceMatrix.needsUpdate = true; m.body.instanceColor.needsUpdate = m.arm.instanceColor.needsUpdate = true; });
+    this.zm.forEach((m, i) => { m.body.count = m.head.count = n[i]; m.arm.count = m.leg.count = n[i] * 2; for (const x of [m.body, m.head, m.arm, m.leg]) x.instanceMatrix.needsUpdate = true; m.body.instanceColor.needsUpdate = m.head.instanceColor.needsUpdate = m.arm.instanceColor.needsUpdate = true; });
+    this.woundM.count = this.wounds; this.woundM.instanceMatrix.needsUpdate = true;
     if (this.zs.size > seen.size + 50) for (const id of this.zs.keys()) if (!seen.has(id)) this.zs.delete(id);
   }
+
+  drawWounds(st, body, head) { for (const [x, y, z, r, onHead] of st.wounds) { if (this.wounds >= 1600) return; if (!onHead || head) this.woundM.setMatrixAt(this.wounds++, compose(x, y, z, 0, 0, 0, r).premultiply(onHead ? head : body)); } }
 
   makePlayer(p) {
     const g = new THREE.Group(), part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };

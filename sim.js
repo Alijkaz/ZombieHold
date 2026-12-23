@@ -102,7 +102,7 @@ class Room {
       this.events.push(['burst', Math.round(n.x), Math.round(n.y)]);
       for (const z of this.zombies) {
         const q = dist(n, z); if (z.hp <= 0 || q >= NADE.radius + z.r || (n.z < 90 && !canSee(n, z))) continue;
-        this.hurtZombie(z, NADE.dmg * (1 - 0.65 * Math.min(1, q / NADE.radius)), n.owner);
+        this.hurtZombie(z, NADE.dmg * (1 - 0.65 * Math.min(1, q / NADE.radius)), n.owner, Math.atan2(z.y - n.y, z.x - n.x), 5 - (3 * q) / (NADE.radius + z.r));
       }
     }
     this.nades = this.nades.filter((n) => n.fuse > 0);
@@ -261,17 +261,18 @@ class Room {
     hits.sort((p, q) => p[0] - q[0]);
     let left = (g.pierce || 0) + 1, first = null;
     for (const [d, z, head] of hits) {
-      this.hurtZombie(z, g.dmg * (head ? S.HEADSHOT : 1), owner);
+      this.events.push(['hurt', z.id, Math.round(from.x + dx * d), Math.round(from.y + dy * d), Math.round(h0 + slope * d), Math.round(a * 100) / 100, head ? 1 : 0, g.push]); // for the body's reaction
+      this.hurtZombie(z, g.dmg * (head ? S.HEADSHOT : 1), owner, a, g.push, head);
       if (!first && aim) first = ['hit', owner, Math.round(from.x + dx * d), Math.round(from.y + dy * d), head ? 1 : 0, z.hp <= 0 ? 2 : 0, Math.round(h0 + slope * d)];
       if (--left === 0) { end = d; break; }
     }
     this.events.push(['shot', src, Math.round(from.x), Math.round(from.y), Math.round(from.x + dx * end), Math.round(from.y + dy * end), Math.round(aim ? h0 + slope * end : 26)]);
     return first;
   }
-  hurtZombie(z, dmg, owner) {
+  hurtZombie(z, dmg, owner, a, push, head) { // a = direction the blow came in, push = its force: decide how the body falls
     if (z.hp <= 0) return;
     z.hp -= dmg; if (z.hp > 0) return;
-    this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type, z.id]);
+    this.events.push(['die', Math.round(z.x), Math.round(z.y), z.type, z.id, Math.round(a * 100) / 100, push, head ? 1 : 0]);
     const p = this.players.get(owner); if (p) { p.cash += Math.round(ZOMBIES[z.type].cash / DIFFICULTY); p.kills++; }
   }
   hurtPlayer(p, dmg) {
@@ -327,7 +328,7 @@ class Room {
       b.cd += 1 / d.rate;
       if (!d.splash) { this.shoot(b, Math.atan2(t.y - b.y, t.x - b.x), d, b.owner, 'b' + b.i); continue; }
       const x = t.x, y = t.y;
-      for (const z of this.zombies) { const q = Math.hypot(z.x - x, z.y - y); if (q < d.splash) this.hurtZombie(z, d.dmg * (1 - (0.5 * q) / d.splash), b.owner); }
+      for (const z of this.zombies) { const q = Math.hypot(z.x - x, z.y - y); if (q < d.splash) this.hurtZombie(z, d.dmg * (1 - (0.5 * q) / d.splash), b.owner, Math.atan2(z.y - b.y, z.x - b.x), 3); }
       this.events.push(['shot', 'b' + b.i, b.x, b.y, Math.round(x), Math.round(y)], ['boom', Math.round(x), Math.round(y), d.splash]);
     }
   }

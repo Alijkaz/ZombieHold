@@ -20,13 +20,13 @@
   ];
   const shopTile = (i, tx, ty) => { const s = SHOPS[i]; return ty === Math.floor(s.y / T) && (tx === s.x / T || tx === s.x / T - 1); };
 
-  // key = number key. rate = shots/s, spread = radians (0 = goes exactly where you aim), pierce = extra zombies a bullet goes through
+  // key = number key. rate = shots/s, spread = radians (0 = goes exactly where you aim), pierce = extra zombies a bullet goes through, push = how hard one bullet knocks a body about (looks only)
   const GUNS = [
-    { name: 'Pistol', info: 'Always with you', cost: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0 },
-    { name: 'SMG', info: 'Fast and cheap', cost: 450, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0, pellets: 1, pierce: 0 },
-    { name: 'Shotgun', info: '8 pellets, deadly up close', cost: 700, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1 },
-    { name: 'Rifle', info: 'Long range, goes through 2 zombies', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2 },
-    { name: 'Minigun', info: '150 rounds, 20 shots a second', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1 },
+    { name: 'Pistol', info: 'Always with you', cost: 0, dmg: 22, rate: 4, mag: 12, reload: 1.0, range: 1000, spread: 0, pellets: 1, pierce: 0, push: 1 },
+    { name: 'SMG', info: 'Fast and cheap', cost: 450, dmg: 15, rate: 11, mag: 35, reload: 1.4, range: 850, spread: 0, pellets: 1, pierce: 0, push: 0.6 },
+    { name: 'Shotgun', info: '8 pellets, deadly up close', cost: 700, dmg: 17, rate: 1.4, mag: 6, reload: 1.8, range: 480, spread: 0.085, pellets: 8, pierce: 1, push: 0.6 },
+    { name: 'Rifle', info: 'Long range, goes through 2 zombies', cost: 1400, dmg: 36, rate: 8, mag: 30, reload: 1.6, range: 1400, spread: 0, pellets: 1, pierce: 2, push: 1.3 },
+    { name: 'Minigun', info: '150 rounds, 20 shots a second', cost: 3500, dmg: 28, rate: 20, mag: 150, reload: 3.2, range: 1000, spread: 0, pellets: 1, pierce: 1, push: 0.7 },
   ];
   // start = how many you begin with, gain = extra per cleared wave (up to max), carry = most you can hold; the rest you buy.
   // fuse in s, dmg at the centre (edge = 35%)
@@ -38,7 +38,7 @@
   // solid = blocks players (zombies are always blocked, and chew through)
   const BUILDS = {
     wall: { name: 'Barricade', info: 'Holds zombies up, you can walk over it', bulk: 5, key: 'Q', cost: 25, hp: 250, solid: false },
-    gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, range: 230, dmg: 11, rate: 4 },
+    gun: { name: 'Turret', info: 'Shoots the nearest zombie', key: 'E', cost: 200, hp: 200, solid: true, range: 230, dmg: 11, rate: 4, push: 0.6 },
     cannon: { name: 'Cannon', info: 'Slow, hits whole groups', key: 'F', cost: 550, hp: 250, solid: true, range: 300, dmg: 70, rate: 0.6, splash: 75 },
   };
   // Damage stays until someone repairs it by hand, for free. rate = hp/s during a wave, calm = times faster between waves
