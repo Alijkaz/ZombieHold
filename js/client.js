@@ -164,7 +164,7 @@ const setMode = (m) => {
 };
 addEventListener('keydown', (e) => {
   if (!me || e.metaKey || e.altKey) return; if (cur.ph === 'drive' && !['Escape', 'KeyT', 'KeyM', 'KeyV'].includes(e.code) && $('pause').hidden) return;
-  if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
+  if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyN', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
   if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { if ($('settings').hidden) resume(); else page('settings', false); } return; }
   if (e.code === 'Escape') { if (!e.repeat) pause(); return; }
   if (soft && !e.repeat) lock();
@@ -175,6 +175,7 @@ addEventListener('keydown', (e) => {
   else if (/^Digit[1-9]$/.test(e.code)) pickGun(+e.code[5] - 1);
   else if (e.code === 'KeyR') send({ t: 'reload' });
   else if (e.code === 'KeyT') send({ t: 'ready' });
+  else if (e.code === 'KeyN') { if (cur.ph === 'prep') { if (cur.host === myId) send({ t: 'skip' }); else note('Only the host can start the wave early'); hud(); } }
   else if (e.code === 'KeyH') send({ t: 'help' });
   else if (e.code === 'KeyG') toss();
   else if (e.code === 'KeyB') openShop();
@@ -348,7 +349,7 @@ function hud() {
   if (BUILDS[mode] && !priv.stock[mode]) mode = null; // placed the last one
   if (shopping) shopHud(p[8]); 
   ammoShown = priv.ammo; if (p[5] < hpWas) pain = 1; hpWas = p[5];
-  const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = GUNS[p[6]], dead = !!p[7];
+  const now = performance.now(), prep = cur.ph === 'prep', ready = cur.p.filter((q) => q[10]).length, g = GUNS[p[6]], dead = !!p[7], skip = cur.host === myId && cur.p.length > 1 && !cur.go ? '. Press N to start now' : ''; // alone, T does the same
   // match
   text($('wave'), cur.ph === 'over' ? 'The car is wrecked' : `Wave ${cur.w}`);
   text($('sub'), prep ? `Starts in ${cur.tm}s` : cur.ph === 'wave' ? `${cur.left} left` : `${lv ? 'Back to the jungle' : 'New game'} in ${cur.tm}s`);
@@ -361,7 +362,7 @@ function hud() {
     text(r.firstChild, q[1] + (voice.isTalking(q[0]) ? ' 🔊' : '') + (q[7] ? ' (down)' : prep && q[10] ? ' ✓' : '')); r.lastChild.firstChild.style.width = q[5] + '%'; isOn(r, 'down', q[7]);
   }
   for (const [id, r] of squad) if (!cur.pm.has(id)) { r.remove(); squad.delete(id); }
-  if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1], q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
+  if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1] + (q[0] === cur.host ? ' (host)' : ''), q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
   // weapon and equipment
   if (gunShown !== p[6]) { if (gunShown >= 0) gunsAt = now; gunShown = p[6]; $('gunicon').innerHTML = GUN_ICONS[p[6]]; }
   text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), g.spare ? priv.spare[p[6]] : '∞'); isOn($('mag'), 'low', g.spare && !priv.spare[p[6]]); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
@@ -374,7 +375,7 @@ function hud() {
   // what we're here for
   const allFit = cur.pt.every((q) => q[2]); text($('goal').firstElementChild, allFit ? (prep ? 'Get in the car' : 'Clear the wave, then get in the car') : 'Fix the car');
   [...$('goal').lastElementChild.children].forEach((li, i) => { const [paid, cost, done] = cur.pt[i]; isOn(li, 'done', done); text(li.lastChild, done ? '✓' : paid ? `$${paid} of $${cost}` : `$${cost}`); });
-  text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})` : '');
+  text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep && allFit ? `The car is ready. Get in, or press T for the next wave (${ready}/${cur.p.length})${skip}` : prep ? `The shop is at the ${shopNow().gate} ${level.way} until the wave starts. Press T when ready (${ready}/${cur.p.length})${skip}` : '');
   // money earned pops up next to the crosshair, adding up while you keep killing
   if (cashWas !== null && p[8] > cashWas && !prep) { gain = now - gainAt < 1200 ? gain + p[8] - cashWas : p[8] - cashWas; gainAt = now; text($('gain'), '+$' + gain); } cashWas = p[8]; isOn($('gain'), 'show', now - gainAt < 1200 && !wheel.isOpen);
   feed = feed.filter((f) => now - f.at < 7000); text($('feed'), feed.map((f) => f.m).join('\n'));

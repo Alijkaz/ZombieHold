@@ -55,6 +55,11 @@ class Room {
       this.events.push(['fit']); this.say(this.carReady ? `${d.name} fitted. The car runs! Get in between waves` : `${d.name} fitted, ${this.parts.filter((o) => !o.done).length} to go`);
     });
   }
+  get host() { return this.players.values().next().value; } // whoever has been here longest: first the creator, then the next in line
+  skip(p) { // the host starts the wave without waiting for the others
+    if (this.phase !== 'prep' || p !== this.host || this.leaving > 0) return; // when the car is about to leave there is no wave to start
+    this.say(`${p.name} started the wave`); this.startWave();
+  }
   board(p) { if (this.phase === 'prep' && this.carReady && !p.dead && (p.aboard || S.carDist(p) <= CORE.reach + 30)) p.aboard = !p.aboard; }
   stepLeaving() { // everyone in: go. Half of them in: the rest gets a few seconds
     const all = [...this.players.values()]; for (const p of all) if (p.aboard && S.carDist(p) > CORE.reach + 60) p.aboard = false;
@@ -91,6 +96,7 @@ class Room {
       if (p.gun !== m.i) { p.gun = m.i; p.reload = 0; p.cd = 0.2; }
     } else if (m.t === 'reload') { if (!p.dead && !p.reload && p.ammo[p.gun] < GUNS[p.gun].mag) this.startReload(p); }
     else if (m.t === 'ready') { if (this.phase === 'prep' || this.phase === 'drive') p.ready = !p.ready; }
+    else if (m.t === 'skip') this.skip(p);
     else if (m.t === 'nade') this.throwNade(p, m.a, m.v);
     else if (m.t === 'help') { if (this.time - (p.helped ?? -1e9) > 2000) { p.helped = this.time; this.events.push(['help', p.id]); } } // works while down too
     else if (m.t === 'build') this.build(p, m.k, m.x, m.y);
@@ -404,7 +410,7 @@ class Room {
   // Shared part is stringified once; each player gets a small private part on top.
   snapshot() {
     const s = {
-      t: 's', time: Math.round(this.time), ph: this.phase, lv: this.lv, sh: this.shop, w: this.wave, tm: Math.max(0, Math.ceil(this.timer)), core: Math.max(0, Math.ceil(this.core)), pt: this.parts.map((q, i) => [q.paid, S.partCost(this.level.parts[i], this.players.size), q.done ? 1 : 0]), go: Math.ceil(this.leaving), left: this.queue.length + this.zombies.length,
+      t: 's', time: Math.round(this.time), ph: this.phase, lv: this.lv, sh: this.shop, w: this.wave, tm: Math.max(0, Math.ceil(this.timer)), core: Math.max(0, Math.ceil(this.core)), pt: this.parts.map((q, i) => [q.paid, S.partCost(this.level.parts[i], this.players.size), q.done ? 1 : 0]), go: Math.ceil(this.leaving), host: this.host?.id, left: this.queue.length + this.zombies.length,
       z: this.zombies.map((z) => [z.id, z.type, Math.round(z.x), Math.round(z.y), Math.round((z.hp / z.max) * 100)]),
       p: [...this.players.values()].map((p) => [p.id, p.name, r1(p.x), r1(p.y), Math.round(p.a * 100) / 100, Math.ceil(p.hp), p.gun, Math.ceil(p.dead), p.cash, p.kills, p.ready ? 1 : 0, p.low ? 1 : 0, p.reload ? 1 : 0, Math.round(p.z), p.aboard ? 1 : 0]),
       n: this.nades.map((n) => [n.id, Math.round(n.x), Math.round(n.y), Math.round(n.z)]),

@@ -12,6 +12,8 @@ Set `PORT` to use another port. Players pick a server from the list or create on
 
 **Guns** hang on walls around the map, during waves too. `E` buys the gun, or a refill of its bullets if you have it already. Only the pistol never runs out.
 
+**Between waves** press `T` when you're ready; the wave starts when everyone is, or when the time is up. The host (whoever has been on the server longest, so normally its creator) can start it right away with `N`.
+
 **The shopkeeper** sets up a stall at another way in after each wave (yellow dot on the radar, and on the compass). Press `B` there to buy car parts, buildings and grenades, or to sell buildings you carry. During a wave the shop is closed. Hold `Q` for the build wheel (place, repair, pick up) and press `G` to throw a grenade. Damage stays between waves; repairs are free and four times faster between waves. When you drive on, buildings that still stand come along.
 
 Limits per IP (top of `server.js`): 2 active servers, 6 new servers per 10 minutes, 5 wrong PINs per minute, 20 connections. An empty server closes after 45 seconds. Behind a reverse proxy the visitor's IP is read from `X-Forwarded-For`; in that case don't expose the game's own port to the internet, or the limits can be dodged.
