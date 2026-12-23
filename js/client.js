@@ -146,8 +146,8 @@ function openWheel(code) {
 function closeWheel(cancel) {
   if (!wheel.isOpen) return; const quick = performance.now() - wheel.at < 220, build = wheelKey === 'KeyQ', i = wheel.close(); if (cancel || !me) return;
   if (i >= 0) { if (!build) pickNade(i); else if (mode !== BUILD_LIST[i]) setMode(BUILD_LIST[i]); }
-  else if (quick && build) { if (mode) { mode = null; hud(); } else setMode(priv.stock[lastBuild] ? lastBuild : Object.keys(BUILDS).find((k) => priv.stock[k]) || lastBuild); }
-  else if (quick) { for (let k = 1; k <= NADES.length; k++) { const j = (nade + k) % NADES.length; if (priv.nades[j]) { pickNade(j); break; } } }
+  else if (quick && build) { if (mode) { mode = null; hud(); } else setMode(quickBuild()); }
+  else if (quick && nextNade() >= 0) pickNade(nextNade());
 }
 const setMode = (m) => {
   if (BUILDS[m] && !priv.stock[m]) { note(`You have no ${BUILDS[m].name.toLowerCase()}. The shop sells them between waves`); hud(); return; }
@@ -266,8 +266,11 @@ let stance = 0, land = 0, stand = PLAYER.eye, feet = 0; // land = landing dip, s
 // ---------- HUD ----------
 const slot = (to, key, icon) => { const d = document.createElement('div'); d.innerHTML = `${key ? `<kbd>${key}</kbd>` : ''}${icon}<b></b>`; to.append(d); return d; };
 const gunSlots = GUNS.map((g, i) => { const d = slot($('guns'), i + 1, GUN_ICONS[i]); d.lastChild.textContent = g.name; return d; });
-const nadeSlots = NADES.map((n, i) => slot($('nades'), '', NADE_ICONS[i]));
-$('buildicon').innerHTML = BUILD_ICONS.wall + '<b id="stock"></b>';
+// three slots for what the keys do right now: Q places this building, G throws this, E switches to that
+const gear = ['Q', 'G', 'E'].map((k) => slot($('gear'), k, '<i></i>'));
+function setGear(i, icon, n) { const d = gear[i], at = d.children[1]; if (d.icon !== icon) { d.icon = icon; at.innerHTML = icon; } text(d.lastChild, n); isOn(d, 'none', !n); }
+const quickBuild = () => (priv.stock[lastBuild] ? lastBuild : Object.keys(BUILDS).find((k) => priv.stock[k]) || lastBuild);
+const nextNade = () => { for (let k = 1; k < NADES.length; k++) { const j = (nade + k) % NADES.length; if (priv.nades[j]) return j; } return -1; };
 const isOn = (el, c, on) => { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
 let cashWas = null, gain = 0, gainAt = -1e9, gunShown = -1; const squad = new Map(); // squad = one row per teammate
 const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
@@ -324,11 +327,10 @@ function hud() {
   if (keys.Tab) { const t = $('board').tBodies[0]; t.textContent = ''; for (const q of [...cur.p].sort((a, b) => b[9] - a[9])) { const r = t.insertRow(); for (const v of [q[1], q[9], '$' + q[8], q[7] ? 'Down' : q[5], prep ? (q[10] ? 'Ready' : 'Not ready') : GUNS[q[6]].name]) r.insertCell().textContent = v; r.cells[0].style.color = View.color(q[0]); } }
   // weapon and equipment
   if (gunShown !== p[6]) { if (gunShown >= 0) gunsAt = now; gunShown = p[6]; $('gunicon').innerHTML = GUN_ICONS[p[6]]; }
-  text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), '/ ' + g.mag); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = priv.rl ? (1 - priv.rl / g.reload) * 100 + '%' : '0';
+  text($('gunname'), g.name); text($('ammo'), priv.ammo); text($('mag'), g.mag); isOn($('ammo'), 'low', priv.ammo <= g.mag * 0.25); $('load').style.width = (priv.rl ? 1 - priv.rl / g.reload : priv.ammo / g.mag) * 100 + '%'; isOn($('weapon'), 'loading', priv.rl > 0);
   isOn($('guns'), 'show', now - gunsAt < 2200); gunSlots.forEach((d, i) => { d.hidden = !priv.guns[i]; isOn(d, 'on', i === p[6]); });
   if (!priv.nades[nade]) { const i = priv.nades.findIndex((n) => n > 0); if (i >= 0) nade = i; } // out of these: take the next kind
-  nadeSlots.forEach((d, i) => { isOn(d, 'on', i === nade); isOn(d, 'none', !priv.nades[i]); text(d.lastChild, priv.nades[i]); });
-  text($('stock'), Object.values(priv.stock).reduce((a, b) => a + b, 0));
+  const qb = quickBuild(), nn = nextNade(); setGear(0, BUILD_ICONS[qb], priv.stock[qb]); isOn(gear[0], 'on', !!mode); setGear(1, NADE_ICONS[nade], priv.nades[nade]); gear[2].hidden = nn < 0; if (nn >= 0) setGear(2, NADE_ICONS[nn], priv.nades[nn]);
   // hints
   const low = !dead && !mode && !priv.rl && priv.ammo <= g.mag * 0.25; $('prompt').hidden = shopping || wheel.isOpen || !(atShop() || low); if (atShop()) { text($('pkey'), 'B'); text($('ptext'), 'Open shop'); } else { text($('pkey'), 'R'); text($('ptext'), 'Reload'); }
   text($('help'), mode === 'fix' ? 'Hold click on a damaged building close to you. Right click to cancel' : mode === 'take' ? 'Click an undamaged building to pick it up. Right click to cancel' : mode ? `${BUILDS[mode].name}: click to place, ${priv.stock[mode]} left. Right click to cancel` : prep ? `Buy at the shop now, it closes during the wave. Press T when ready (${ready}/${cur.p.length})` : '');

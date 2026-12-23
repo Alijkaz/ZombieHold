@@ -47,13 +47,14 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #cash{font-size:2em;font-weight:700;line-height:1;color:var(--acc);margin-bottom:.15em}
 #squad{display:grid;gap:.4em;margin-bottom:.9em}#squad div{width:9em}#squad .bar{height:.22em}#squad .down{opacity:.55}
 #talk{color:#7dff6a;margin-bottom:.4em}
-#gun{position:absolute;right:1.6em;bottom:1.3em;display:grid;justify-items:end;text-align:right}
-#gunicon svg{width:auto;height:3.2em}#gunname{font-size:1.1em;text-transform:uppercase}
-#rounds{display:flex;align-items:baseline;gap:.35em;line-height:1}#ammo{font-size:3.6em;font-weight:700;line-height:.95;font-variant-numeric:tabular-nums}#ammo.low{color:#ff5a48}#mag{font-size:1.5em;color:#d3d8cd}
-#gun>.bar{width:9.5em;height:.2em;background:rgba(255,255,255,.25)}
-#gear{display:flex;align-items:end;gap:1em;margin-top:.7em}#nades{display:flex;gap:.35em}#nades div{display:grid;justify-items:center;padding:.25em .35em .1em;border-bottom:.18em solid transparent;opacity:.75}#nades svg,#gear>div>svg{width:1.8em;height:1.8em}#nades .on{opacity:1;border-color:var(--acc)}#nades .none{opacity:.28}
-#gear .group{display:grid;justify-items:center;gap:.3em}#gear .group>span{display:flex;gap:.35em;align-items:center;font-size:.9em}#gear .b{display:grid;justify-items:center;padding:.25em .35em .1em;border-bottom:.18em solid transparent}#gear .b svg{width:1.8em;height:1.8em}
-#guns{display:grid;gap:.3em;margin-bottom:.8em;opacity:0;transition:opacity .25s}#guns.show{opacity:1}#guns div{display:grid;grid-template-columns:auto 5em 4.6em;align-items:center;gap:.6em;opacity:.6}#guns div.on{opacity:1}#guns svg{width:5em;height:1.7em}#guns b{text-align:left;text-transform:uppercase}
+#gun{position:absolute;right:1.6em;bottom:1.4em;width:19em}
+#weapon{position:relative;display:grid;grid-template-columns:1fr auto;align-items:end;column-gap:1.2em;padding:.6em .9em .75em;background:linear-gradient(to left,rgba(10,13,11,.82),rgba(10,13,11,.55) 60%,rgba(10,13,11,0))}
+#weapon>div{min-width:0}#gunname{display:block;text-align:right;font-size:.95em;text-transform:uppercase;letter-spacing:.06em;color:#c9cfc3;margin-bottom:.3em}#gunicon{display:flex;justify-content:flex-end}#gunicon svg{height:2.5em;width:auto;max-width:100%}
+#weapon>#rounds{display:flex;align-items:flex-end;gap:.4em;min-width:7.2em;justify-content:flex-end;line-height:.8}#ammo{font-size:3.4em;font-weight:700;font-variant-numeric:tabular-nums}#ammo.low{color:#ff5a48}#mag{font-size:1.3em;color:#a9b0a3;font-variant-numeric:tabular-nums}
+#weapon .load{position:absolute;right:0;bottom:0;width:100%;height:.18em;display:flex;justify-content:flex-end;background:linear-gradient(to left,rgba(255,255,255,.22),rgba(255,255,255,0))}#load{display:block;height:100%;background:linear-gradient(to left,#fff 70%,transparent)}#weapon.loading #load{background:var(--acc)}#weapon.loading #ammo{opacity:.45}
+#gear{display:flex;justify-content:flex-end;gap:.4em;margin-top:.4em}#gear>div{position:relative;width:3.7em;height:3.5em;background:rgba(10,13,11,.7);border-bottom:.15em solid rgba(255,255,255,.3)}#gear>.on{border-color:var(--acc)}
+#gear kbd{position:absolute;left:.3em;top:.3em;font-size:.75em;line-height:1.3}#gear i{position:absolute;left:50%;bottom:.25em;transform:translateX(-50%)}#gear svg{width:1.8em;height:1.8em}#gear b{position:absolute;right:.4em;top:.2em;font-size:1em;line-height:1.1}#gear .none i,#gear .none b{opacity:.35}
+#guns{display:grid;justify-content:end;gap:.35em;margin-bottom:.7em;padding-right:.9em;opacity:0;transition:opacity .25s}#guns.show{opacity:1}#guns div{display:grid;grid-template-columns:auto 5em 4.6em;align-items:center;gap:.6em;opacity:.6}#guns div.on{opacity:1}#guns svg{width:5em;height:1.7em}#guns b{text-align:left;text-transform:uppercase}
 #wheel{position:absolute;left:50%;top:50%;width:min(62vh,30em);height:min(62vh,30em);transform:translate(-50%,-50%);animation:wheel .12s .09s both}@keyframes wheel{from{opacity:0;scale:.92}}
 #wheel .ring{position:absolute;inset:0;width:100%;height:100%;filter:none}#wheel .hub{fill:rgba(12,15,13,.78)}#wheel .seg{fill:rgba(12,15,13,.78);stroke:rgba(255,255,255,.22);stroke-width:1}#wheel .seg.on{fill:var(--acc);stroke:#fff}#wheel .seg.none.on{fill:rgba(120,40,30,.85)}#wheel .tip{fill:#fff;display:none}
 #wheel .opt{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;font-size:1.15em}#wheel .opt svg{width:2.9em;height:2.9em}#wheel .opt.none{opacity:.4}
@@ -98,12 +99,8 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
   <div id="me"><div id="talk" hidden>Talking</div><div id="squad"></div><div id="cash"></div><p><span id="myname2"></span><b id="hpnum"></b></p><div class="bar" id="hp"><i></i></div></div>
   <div id="gun">
     <div id="guns"></div>
-    <div id="gunicon"></div><span id="gunname"></span>
-    <div id="rounds"><b id="ammo"></b><span id="mag"></span></div><div class="bar"><i id="load"></i></div>
-    <div id="gear">
-      <div class="group"><div class="b" id="buildicon"></div><span><kbd>Q</kbd>Build</span></div>
-      <div class="group"><div id="nades"></div><span><kbd>G</kbd>Throw <kbd>E</kbd>Choose</span></div>
-    </div>
+    <div id="weapon"><div><span id="gunname"></span><div id="gunicon"></div></div><div id="rounds"><b id="ammo"></b><span id="mag"></span></div><div class="load"><i id="load"></i></div></div>
+    <div id="gear"></div>
   </div>
   <table id="board" hidden><thead><tr><th>Player</th><th>Kills</th><th>Cash</th><th>Health</th><th></th></tr></thead><tbody></tbody></table>
   <div id="wheel" hidden></div>

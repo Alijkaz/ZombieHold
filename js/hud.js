@@ -3,12 +3,12 @@ const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" fill="currentColor" a
 const path = (d, more = '') => `<path d="${d}" ${more}/>`, line = (d, w = 3) => path(d, `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`);
 // same order as GUNS, 120 x 40, pointing right
 export const GUN_ICONS = [
-  path('M36 6h2v-2h4v2h36v-2h3v2h1v9H36zM37 17h42v4H62l-2 9H49l-4 9H31l6-20zM51 21l-1 6h7l2-6z', 'fill-rule="evenodd"'),
+  path('M27 7h3V4.500h5V7h50V5h3v2h3v2.500h2V13h-2v3H27zM31 9v5h1.800V9zM34.600 9v5h1.800V9zM38.200 9v5h1.800V9zM56 8.800V12h13V8.800zM29 17.500h50V22H67v2c0 4-2.500 6.500-6.500 6.500H51L48 39H31l5.500-14.500L29 21zM53.500 22l-1.700 5.500h8.200c2.500 0 4-1.300 4-3.500v-2h-4l-1.500 3.500h-1.800L58 22z', 'fill-rule="evenodd"'),
   path('M30 11h12V7h10v4h30v3h16v4H82v5H68l3 16h-9l-3-16h-9l-3 11h-8l3-11H30zM8 11h20v3H13v12H8z'),
   path('M40 9h72v4H40zM50 15h50v4H50zM66 14h22v8H66zM30 9h22v12H42l-4 4h-6l-2-3L7 33 4 22l24-8z'),
   path('M38 11V8h-2V3h24v5h-3v3h28v3h27v4h-8v3h-3v-3H86v4H62l5 14h-9l-6-14h-4l-4 12h-8l4-12h-6L8 28V14l26-3zM42 8v3h12V8z', 'fill-rule="evenodd"'),
-  path('M22 11h5V4h22v7h5v2h56v3H54v2h56v3H54v2h56v3H54v3H42v9H26v-9h-4v-4h-6l-2 12H6l3-22h13zM31 8v3h14V8zM66 11h5v17h-5zM98 11h5v17h-5z', 'fill-rule="evenodd"'),
-].map((d, i) => (i ? svg(120, 40, d) : svg(120, 40, d).replace('0 0 120', '26 0 58')));
+  path('M22 11h5V4h22v7h5v2h56v3H54v2h56v3H54v2h56v3H54v3H42v9H26v-9h-4v-4h-6l-2 12H6l3-22h13zM31 8v3h14V8z', 'fill-rule="evenodd"') + path('M66 11h5v17h-5zM98 11h5v17h-5z'),
+].map((d, i) => (i ? svg(120, 40, d) : svg(120, 40, d).replace('0 0 120', '25 0 70')));
 // 40 x 40; same order as NADES
 export const NADE_ICONS = [
   path('M17 6h8v4h5l4 9-3 1-3-6h-3v1a11.5 11.5 0 1 1-8 0z') + line('M15 9.5a3.5 3.5 0 1 1-1-5', 2),
