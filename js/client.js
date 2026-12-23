@@ -14,8 +14,8 @@ let me = null, prev = null, seq = 0, pending = [], priv = null;       // my pred
 let builds = new Map(), mode = null, feed = [], acc = 0, last = performance.now();
 const keys = {}, mouse = { down: false, clicked: false, aim: false };
 const look = { a: -Math.PI / 2, v: 0 };                              // yaw (same angle the server uses) and pitch
-let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0, bite = 0, biteAt = null, sens = 1, shopping = false; // shopping = the shop menu is open
-const locked = () => !shopping && (document.pointerLockElement === cv || !!window.ZH.free);
+let eye = PLAYER.eye, gunCd = 0, ammoShown = 0, hpWas = 100, pain = 0, mark = 0, bite = 0, biteAt = null, sens = 1, shopping = false, soft = false, pausedAt = 0; // shopping = the shop menu is open, soft = playing while the browser hasn't given us the mouse (yet)
+const locked = () => !shopping && (document.pointerLockElement === cv || soft || !!window.ZH.free);
 const note = (m) => { feed.push({ m, at: performance.now() }); if (feed.length > 6) feed.shift(); };
 const solid = (x, y) => { if (S.mapSolid(x, y) || (cur && cur.ph === 'prep' && S.shopTile(x, y))) return true; const b = builds.get(y * W + x); return !!b && BUILDS[b.k].solid; };
 const world = { solid, floor: (x, y) => { const b = builds.get(y * W + x); return b && b.k === 'wall' ? PLAYER.step : 0; } };
@@ -37,7 +37,7 @@ function connect(hello) { // hello = join or create message
   ws.onopen = () => send({ ...hello, name });
   ws.binaryType = 'arraybuffer'; ws.onmessage = (ev) => { if (typeof ev.data === 'string') onMessage(JSON.parse(ev.data)); else voice.receive(ev.data); };
   ws.onclose = (ev) => {
-    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
+    voice.stop(); voice.clear(); if (document.pointerLockElement) document.exitPointerLock(); $('pause').hidden = $('shop').hidden = true; shopping = soft = false; closeWheel(true); cashWas = null; squad.clear(); $('squad').textContent = ''; ws = null; cur = me = prev = priv = null; snaps = []; pending = []; builds.clear(); mode = null; offset = null; if (view) view.clear();
     $('menu').hidden = false; $('hud').hidden = true;
     $('err').textContent = leaving ? '' : ev.code === 4000 ? ev.reason : 'Connection lost. If your server is still listed, you can rejoin it.'; if (leaving) link('');
     refresh();
@@ -74,7 +74,7 @@ setInterval(refresh, 3000);
 
 function onMessage(m) {
   if (m.t === 'hi') {
-    myId = m.id; $('menu').hidden = true; $('hud').hidden = false; $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
+    myId = m.id; $('menu').hidden = true; $('hud').hidden = false; page('settings', false); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
     link(m.server); $('info').textContent = `Server: ${m.title}` + (m.pin ? `, PIN ${m.pin}` : '') + '. Copy the address bar to invite friends.';
     return;
   }
@@ -156,6 +156,9 @@ const setMode = (m) => {
 addEventListener('keydown', (e) => {
   if (!me || e.metaKey || e.altKey) return;
   if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
+  if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { if ($('settings').hidden) resume(); else page('settings', false); } return; }
+  if (e.code === 'Escape') { if (!e.repeat) pause(); return; }
+  if (soft && !e.repeat) lock();
   if (e.ctrlKey || e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault(); // Ctrl is crouch: no save / bookmark / find dialogs
   keys[e.code] = true; if (e.repeat) return;
   if (e.code === 'KeyQ' || e.code === 'KeyE') openWheel(e.code);
@@ -168,10 +171,9 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyB') openShop();
   else if (e.code === 'KeyV') voice.press(true);
   else if (e.code === 'KeyM') snd.mute();
-  else if (e.code === 'Escape') { mode = null; hud(); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === wheelKey) closeWheel(); if (e.code === 'KeyV') voice.press(false); });
-addEventListener('blur', () => { closeWheel(true); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; });
+addEventListener('blur', () => { closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; });
 // Ctrl+W closes the tab and pages can't block it, so at least make the browser ask first
 addEventListener('beforeunload', (e) => { if (ws && me) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -181,21 +183,31 @@ voice.mode = store.get('zh-mic') || 'ptt'; $('mic').value = voice.mode; $('mic')
 voice.volume = +(store.get('zh-voice') ?? 1); $('voice').value = voice.volume; $('voice').oninput = (e) => { voice.setVolume(+e.target.value); store.set('zh-voice', e.target.value); };
 $('sens').oninput = (e) => { sens = +e.target.value; store.set('zh-sens', sens); };
 function lock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
-$('resume').onclick = lock; cv.onclick = () => { if (me && !locked()) lock(); };
+// Back to the game. After Esc, Chrome only hands the mouse back about a second later and only after a click or key press. Until then we
+// play on without the lock (soft) and ask again on every click and key.
+function resume() { soft = true; $('pause').hidden = true; document.activeElement.blur(); lock(); }
+function pause() {
+  if (!me || !$('pause').hidden) return; soft = false; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page('settings', false); $('pause').hidden = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+function page(id, on) { $('settings').hidden = !on; $('pausemain').hidden = on; }
+$('opensettings').onclick = () => page('settings', true); $('closesettings').onclick = () => page('settings', false);
+$('resume').onclick = resume; cv.onclick = () => { if (me && document.pointerLockElement !== cv && !shopping) lock(); };
+const hudSize = (v) => $('hud').style.setProperty('--size', v); $('hudsize').value = store.get('zh-hud') || 1; hudSize($('hudsize').value); $('hudsize').oninput = (e) => { hudSize(e.target.value); store.set('zh-hud', e.target.value); };
 $('full').onclick = async () => { // in fullscreen Chrome can also hand us Ctrl+W (needs https or localhost)
-  try { await document.documentElement.requestFullscreen(); if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(['ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyA', 'KeyQ', 'KeyE', 'KeyF', 'KeyR']); } catch (e) {}
-  lock();
+  try { await document.documentElement.requestFullscreen(); if (navigator.keyboard && navigator.keyboard.lock) await navigator.keyboard.lock(['Escape', 'ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyA', 'KeyQ', 'KeyE', 'KeyF', 'KeyR']); } catch (e) {}
+  resume();
 };
 // Chrome refuses to lock again for about a second after Esc: try once more by itself
 let relock = 0; document.addEventListener('pointerlockerror', () => { if (me && performance.now() - relock > 4000) { relock = performance.now(); setTimeout(lock, 1100); } });
-document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; $('pause').hidden = on || !me || shopping; if (!on) closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; });
+document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === cv; if (on) { soft = false; $('pause').hidden = true; } else { mouse.down = mouse.clicked = mouse.aim = false; closeWheel(true); if (!shopping && !soft) pause(); } });
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement !== cv || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers send a huge jump now and then
+  if (!(document.pointerLockElement === cv || (soft && !shopping)) || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; // some browsers send a huge jump now and then
   if (wheel.isOpen) { wheel.move(e.movementX, e.movementY); return; }
   const k = 0.0022 * sens * (view.fov / view.baseFov); look.a += e.movementX * k; look.v = Math.max(-1.45, Math.min(1.45, look.v - e.movementY * k));
 });
 addEventListener('mousedown', (e) => {
-  if (!me || !locked()) return;
+  if (!me || !locked()) return; if (soft) lock();
   if (wheel.isOpen) { closeWheel(e.button !== 0); return; }
   if (e.button === 0) { mouse.down = mouse.clicked = true; lastTile = -1; } else if (e.button === 2) { if (mode) { mode = null; hud(); } else mouse.aim = true; }
 });
@@ -265,11 +277,11 @@ const atShop = () => !!cur && cur.ph === 'prep' && !!me && Math.hypot(me.x - SHO
 function openShop() {
   if (shopping || !locked()) return;
   if (!atShop()) { note(cur.ph === 'prep' ? 'Go to the shopkeeper to buy things' : 'The shop opens when the wave is over'); hud(); return; }
-  shopping = true; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
+  shopping = true; soft = false; mode = null; closeWheel(true); mouse.down = mouse.clicked = mouse.aim = false; $('shop').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); hud(); $('shopbox').focus();
 }
 function closeShop() {
   if (!shopping) return; shopping = false; $('shop').hidden = true; if (window.ZH.free) return;
-  lock(); setTimeout(() => { if (me && !shopping) $('pause').hidden = locked(); }, 250); // the browser may refuse to take the mouse back: then show the menu with the Play button
+  resume();
 }
 $('shopdone').onclick = closeShop; $('shop').onclick = (e) => { if (e.target === $('shop')) closeShop(); };
 const goods = []; // state gives { have: text, full: can't hold more }

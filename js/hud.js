@@ -52,6 +52,7 @@ export function drawCompass(g, look, marks) {
     const x = at(((d - 90) * Math.PI) / 180); if (Math.abs(x) > mid) continue; g.globalAlpha = Math.min(1, (1 - Math.abs(x) / mid) * 2.5); g.fillStyle = '#fff';
     const s = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }[d]; g.font = `700 ${s && s.length === 1 ? 30 : 22}px "Barlow Condensed",sans-serif`; g.fillRect(mid + x - 1, 0, 2, s ? 12 : 8); g.fillText(s || d, mid + x, 38);
   }
-  for (const m of marks) { const x = Math.max(-mid + 34, Math.min(mid - 34, at(m.a))); g.globalAlpha = 1; g.fillStyle = m.c; g.beginPath(); g.moveTo(mid + x, 44); g.lineTo(mid + x + 8, 55); g.lineTo(mid + x - 8, 55); g.fill(); g.font = '700 22px "Barlow Condensed",sans-serif'; g.fillText(m.t, mid + x, 75); }
+  const used = []; // the last marks matter most: labels that would overlap one of them are left out
+  for (const m of [...marks].reverse()) { const x = Math.max(-mid + 34, Math.min(mid - 34, at(m.a))); g.globalAlpha = 1; g.fillStyle = m.c; g.beginPath(); g.moveTo(mid + x, 44); g.lineTo(mid + x + 8, 55); g.lineTo(mid + x - 8, 55); g.fill(); g.font = '700 22px "Barlow Condensed",sans-serif'; if (!used.some((u) => Math.abs(u - x) < 56)) g.fillText(m.t, mid + x, 75); used.push(x); }
   g.globalAlpha = 1; g.fillStyle = '#ffb52e'; g.fillRect(mid - 1.5, 0, 3, 14);
 }
