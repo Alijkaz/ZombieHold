@@ -14,7 +14,7 @@ const PORT = +process.env.PORT || 8095;
 const MAX_PLAYERS = 8, MAX_ROOMS = 30, KEEP_EMPTY = 45000; // an empty server waits this long (ms), so a page reload doesn't end the game
 const PER_IP = { servers: 2, connections: 20 }; // active servers created / open connections (friends in one house share an IP)
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2' };
-const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/hud.js', 'js/models.js', 'js/sound.js', 'js/voice.js', 'js/mic.js', 'lib/three.min.js', 'fonts/barlow-condensed-600.woff2', 'fonts/barlow-condensed-700.woff2']; // only these are served
+const FILES = ['index.html', 'js/shared.js', 'js/client.js', 'js/view.js', 'js/gun.js', 'js/hud.js', 'js/models.js', 'js/art.js', 'js/sound.js', 'js/voice.js', 'js/mic.js', 'lib/three.min.js', 'fonts/barlow-condensed-600.woff2', 'fonts/barlow-condensed-700.woff2']; // only these are served
 
 const server = http.createServer((req, res) => {
   const rel = req.url.split('?')[0].replace(/^\/+/, '') || 'index.html';

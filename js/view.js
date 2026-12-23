@@ -4,6 +4,7 @@
 import * as THREE from '../lib/three.min.js';
 import { GunView } from './gun.js';
 import { box, cyl, ball, model, solidMat } from './models.js';
+import * as Art from './art.js';
 const S = window.S, { T, W, H, CORE, PLAYER, BUILDS, ZOMBIES } = S;
 const COLORS = ['#4fc3ff', '#ffb52e', '#ff7ac8', '#9dff6a', '#c69bff', '#ff8552', '#5affd6', '#fff27a'];
 const MAX_Z = 260, CX = (W * T) / 2, CY = (H * T) / 2;
@@ -19,22 +20,6 @@ function gunModel(i) {
   if (i === 4) p.push(box(16, 9, 9, 16, 24, 8, '#4a5258'), cyl(4, 4, 24, 34, 25, 8, k, 6, Math.PI / 2));
   return model(p);
 }
-const playerModel = (c) => model([
-  box(10, 18, 16, 0, 25, 0, c), box(5, 14, 13, -7, 26, 0, '#3b3f35'), box(12, 3, 17, 0, 17, 0, '#2a2420'),
-  ball(7, 0, 41, 0, '#e7b48c'), cyl(7.5, 8, 6, -0.5, 45, 0, c), box(6, 2, 11, 8, 43, 0, c),
-  box(15, 5, 5, 8, 28, 9, c), box(16, 5, 5, 8, 27, -6, c, -0.6), box(4, 5, 5, 16, 27, 8, '#e7b48c'),
-]);
-const playerLeg = model([box(7, 13, 6, 0, -7, 0, '#39404d'), box(10, 4, 7, 1.5, -14.5, 0, '#191714')]);
-const ZSKIN = ['#8aa85c', '#c0a548', '#7d93a6'], ZCLOTH = ['#4a5b6b', '#7a3f33', '#40354a'], ZPANTS = ['#3a352e', '#2c3440', '#241f2a'];
-const zBody = (t) => model([
-  box(9, 18, 16, 1, 25, 0, ZCLOTH[t], 0, -0.15), box(9.5, 5, 7, 2, 21, 4, '#5a1712', 0, -0.15), box(6, 4, 6, 3.5, 34.5, 0, '#5a0f0b'),
-]);
-const zHead = (t) => model([ // turns around the neck at (3, 35)
-  box(11, 11, 11, 2, 5, 0, ZSKIN[t], 0, -0.1),
-  box(1, 2.5, 2.5, 8, 6, -3, '#ff2a1a'), box(1, 2.5, 2.5, 8, 6, 3, '#ff2a1a'), box(1, 2, 6, 7.6, 1.5, 0, '#2a0d0b'),
-]);
-const zArm = (t) => model([box(18, 4.5, 4.5, 9, 0, 0, ZSKIN[t]), box(7, 5.5, 5.5, 3, 0, 0, ZCLOTH[t])]);
-const zLeg = (t) => model([box(6, 16, 6, 0, -8, 0, ZPANTS[t]), box(9, 3, 6.5, 1.5, -15, 0, '#1d1a17')]);
 const wallModel = () => { // sandbags with spikes: low enough to vault
   const p = []; for (let i = 0; i < 3; i++) p.push(box(12, 9, 34 - (i % 2) * 3, -12 + i * 12, 5, 0, i % 2 ? '#a08a5e' : '#8f7a50'));
   p.push(box(12, 8, 30, -6, 13, 0, '#ab9566'), box(12, 8, 30, 6, 13, 0, '#99855a'));
@@ -77,6 +62,7 @@ function grit() { // fine grain so the ground isn't a blur up close
 }
 
 const mat = new THREE.Matrix4(), rootM = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), eu = new THREE.Euler(), col = new THREE.Color();
+const legGeo = Art.playerLeg();
 const s_now = () => performance.now() / 1000;
 const nadeModel = model([ball(3.4, 0, 0, 0, '#4d5d33'), cyl(1.3, 1.5, 2, 0, 3.6, 0, '#8a9296', 8), box(1.2, 4.5, 1.4, 1.9, 2.2, 0, '#8a9296', 0, 0.35), box(7.2, 0.7, 7.2, 0, 0, 0, '#3c4928')]);
 const XAXIS = new THREE.Vector3(1, 0, 0);
@@ -120,18 +106,11 @@ export class View {
     const parts = []; let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (S.map[y * W + x] !== 1) continue; const X = (x + 0.5) * T, Y = (y + 0.5) * T;
-      parts.push(box(T, 88 + rnd() * 3, T, X, 44, Y, rnd() < 0.5 ? '#7d868b' : '#747d82'), box(T, 6, T, X, 92, Y, '#929ba0'), box(T + 1, 10, T + 1, X, 5, Y, '#596166'));
+      parts.push(...Art.concrete(X, Y, rnd));
     }
-    for (const [x, y, w, h] of S.HOUSES) {
-      const X = (x + w / 2) * T, Y = (y + h / 2) * T, L = w * T, D = h * T, half = D / 2 + 8, a = Math.atan2(50, half), len = Math.hypot(50, half);
-      parts.push(box(L, 110, D, X, 55, Y, '#a08e78'), box(L + 3, 8, D + 3, X, 4, Y, '#5a5148'));
-      for (let i = 0; i < w - 1; i += 2) for (const e of [-1, 1]) parts.push(box(22, 20, 2, X - L / 2 + 40 + i * T, 32, Y + (e * D) / 2, i === 2 && e > 0 ? '#4b3324' : '#20282e'), box(26, 3, 4, X - L / 2 + 40 + i * T, 21, Y + (e * D) / 2, '#d5cbb8'));
-      for (const e of [-1, 1]) { const g = new THREE.BoxGeometry(L + 16, 5, len + 2).rotateX(e * a); parts.push({ g, x: X, y: 110 + 25, z: Y + (e * half) / 2, color: e > 0 ? '#7a4538' : '#6b3b30', ry: 0, rz: 0 }); }
-      const gable = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-D / 2, 0), new THREE.Vector2(D / 2, 0), new THREE.Vector2(0, 42)]), { depth: L - 2, bevelEnabled: false }).translate(0, 0, 1 - L / 2).rotateY(Math.PI / 2); // triangle walls under the roof
-      parts.push({ g: gable, x: X, y: 110, z: Y, color: '#8d7c68', ry: 0, rz: 0 }, box(18, 60, 18, X + L / 4, 155, Y - D / 5, '#5d4a42'));
-    }
-    const tree = (X, Y, k) => parts.push(cyl(4 * k, 6 * k, 34 * k, X, 17 * k, Y, '#5a4028', 6), { g: new THREE.ConeGeometry(25 * k, 40 * k, 7), x: X, y: 44 * k, z: Y, color: '#33552c', ry: rnd() * 3, rz: 0 }, { g: new THREE.ConeGeometry(18 * k, 34 * k, 7), x: X, y: 66 * k, z: Y, color: '#406a36', ry: rnd() * 3, rz: 0 });
-    for (const [x, y] of S.TREES) { tree((x + 0.5) * T, (y + 0.5) * T, 1.9); parts.push(ball(20, (x + 0.5) * T, 6, (y + 0.5) * T, '#3a5a30')); }
+    for (const [x, y, w, h] of S.HOUSES) parts.push(...Art.house((x + w / 2) * T, (y + h / 2) * T, w * T, h * T, rnd));
+    const tree = (X, Y, k) => parts.push(...Art.pine(X, Y, k, rnd));
+    for (const [x, y] of S.TREES) { tree((x + 0.5) * T, (y + 0.5) * T, 1.9); parts.push(...Art.bush((x + 0.5) * T, (y + 0.5) * T, 1, rnd)); }
     for (let i = 0; i < 260; i++) { // forest outside the walls, clear of the roads
       const X = -700 + rnd() * (W * T + 1400), Y = -700 + rnd() * (H * T + 1400);
       if ((X > -50 && X < W * T + 50 && Y > -50 && Y < H * T + 50) || Math.abs(X - CX) < 130 || Math.abs(Y - CY) < 130) continue; tree(X, Y, 2 + rnd() * 1.6);
@@ -146,7 +125,7 @@ export class View {
   }
 
   buildDynamic() {
-    this.zm = [0, 1, 2].map((t) => ({ body: this.inst(zBody(t), MAX_Z, solidMat, true, true), head: this.inst(zHead(t), MAX_Z, solidMat, true, true), arm: this.inst(zArm(t), MAX_Z * 2, solidMat, true, true), leg: this.inst(zLeg(t), MAX_Z * 2) }));
+    this.zm = [0, 1, 2].map((t) => ({ body: this.inst(Art.zBody(t), MAX_Z, solidMat, true, true), head: this.inst(Art.zHead(t), MAX_Z, solidMat, true, true), arm: this.inst(Art.zArm(t), MAX_Z * 2, solidMat, true, true), leg: this.inst(Art.zLeg(t), MAX_Z * 2) }));
     this.bm = { wall: this.inst(wallModel(), 1500), base: this.inst(baseModel(), 600), gun: this.inst(gunHead(), 600), cannon: this.inst(cannonHead(), 600) };
     const bar = new THREE.PlaneGeometry(1, 1); // hp bars, drawn over everything
     const barMat = () => new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true, fog: false });
@@ -224,8 +203,8 @@ export class View {
   die(x, y, type, id, a = 0, push = 1, head = 0) { // the body goes down the way the shot pushed it; explosions throw it
     const st = this.zs.get(id) || this.fresh(type, a + Math.PI), soft = 14 / ZOMBIES[type].r, blast = push >= 2, fa = blocked(x, y, a) ? a + Math.PI : a; // no room to fall that way: drop towards the shooter
     this.corpses.push({ id, type, st, x, y, a, fa, h: 0, t: 0, side: Math.random() - 0.5, back: Math.cos(fa - st.a) < 0 ? 1 : -1, v: (blast ? push * 65 : 25 + push * 45) * soft, vh: blast ? push * 62 * soft : 0, spin: blast ? (Math.random() - 0.5) * 8 : 0, nohead: head }); if (this.corpses.length > 60) this.corpses.shift();
-    if (head) { const h = ZOMBIES[type].h * 0.86; this.spray(x, y, 7, ZSKIN[type], 120, h); this.spray(x, y, 9, '#7a1a14', 150, h); this.jet(x, y, h, a, 10, 240); }
-    const k = ZOMBIES[type].r / 14; this.spray(x, y, type === 2 ? 12 : 5, '#7a1a14', 130 * k); this.spray(x, y, 3, ZSKIN[type], 110 * k);
+    if (head) { const h = ZOMBIES[type].h * 0.86; this.spray(x, y, 7, Art.ZSKIN[type], 120, h); this.spray(x, y, 9, '#7a1a14', 150, h); this.jet(x, y, h, a, 10, 240); }
+    const k = ZOMBIES[type].r / 14; this.spray(x, y, type === 2 ? 12 : 5, '#7a1a14', 130 * k); this.spray(x, y, 3, Art.ZSKIN[type], 110 * k);
     this.blood[this.bloodAt] = compose(x, 0.6, y, 0, Math.random() * 6, 0, 14 * k + Math.random() * 10, 1, 11 * k + Math.random() * 8); this.bloodAt = (this.bloodAt + 1) % 240; this.bloodDirty = true;
   }
   fresh(type, a) { return { type, a, hp: 100, hit: 0, walk: Math.random() * 6, born: 0, wounds: [], lx: 0, ly: 0, vx: 0, vy: 0, tw: 0, vt: 0, nod: 0, vn: 0, roll: 0, vr: 0 }; } // l = lean, tw = twist, nod/roll = head, v.. = their speeds
@@ -308,7 +287,7 @@ export class View {
 
   makePlayer(p) {
     const g = new THREE.Group(), part = (geo) => { const m = new THREE.Mesh(geo, solidMat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-    const o = { g, body: part(playerModel(View.color(p.id))), gun: part(this.guns[0]), legs: [part(playerLeg), part(playerLeg)], x: p.x, y: p.y, walk: 0, hop: 0, kick: 0, fall: 0 };
+    const o = { g, body: part(Art.playerModel(View.color(p.id))), gun: part(this.guns[0]), legs: [part(legGeo), part(legGeo)], x: p.x, y: p.y, walk: 0, hop: 0, kick: 0, fall: 0 };
     o.legs[0].position.set(0, 16.5, -4.5); o.legs[1].position.set(0, 16.5, 4.5);
     const c = document.createElement('canvas'); c.width = 256; c.height = 48; const x = c.getContext('2d'); x.font = '700 30px system-ui'; x.textAlign = 'center'; x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,.8)'; x.fillStyle = '#fff'; x.strokeText(p.name || '', 128, 34); x.fillText(p.name || '', 128, 34);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; o.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, fog: false })); o.label.scale.set(112, 21, 1); o.label.position.y = 74; o.label.renderOrder = 12; g.add(o.label);
