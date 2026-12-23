@@ -77,8 +77,9 @@ async function refresh() {
   const box = $('servers'), focus = document.activeElement && document.activeElement.dataset.id; box.textContent = '';
   if (!listed.length) { const p = document.createElement('p'); p.textContent = 'No servers running. Create one and invite your friends.'; box.append(p); }
   for (const s of listed) {
-    const b = document.createElement('button'), cell = (tag, t, c) => { const e = document.createElement(tag); e.textContent = t; if (c) e.className = c; b.append(e); }; b.type = 'button'; b.dataset.id = s.id; b.disabled = s.players >= s.max;
-    cell('b', s.name); cell('span', s.locked ? 'Private' : 'Public', s.locked ? 'pin' : ''); cell('span', `${s.players}/${s.max} players`); cell('span', s.mode); cell('span', 'Wave ' + s.wave);
+    const b = document.createElement('button'), make = (tag, to, t, c) => { const e = document.createElement(tag); if (t) e.textContent = t; if (c) e.className = c; to.append(e); return e; }; b.type = 'button'; b.className = 'lrow'; b.dataset.id = s.id; b.disabled = s.players >= s.max;
+    const what = make('span', b); make('b', what, s.name); make('small', what, `${s.mode}, wave ${s.wave}${s.locked ? ', private' : ''}`); if (s.locked) b.insertAdjacentHTML('beforeend', '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z"/></svg>');
+    const many = make('span', b, `${s.players}/${s.max}${b.disabled ? ' full' : ' players'}`, 'val'), pips = make('span', many, '', 'pips'); for (let i = 0; i < s.max; i++) make('i', pips, '', i < s.players ? 'on' : '');
     b.onclick = () => (s.locked ? ask(s) : connect({ t: 'join', id: s.id })); box.append(b); if (focus === s.id) b.focus();
   }
 }
@@ -86,7 +87,7 @@ function ask(s) { target = s; $('entername').textContent = s.name; $('askname').
 $('enter').querySelector('form').onsubmit = () => { if (!$('askname').hidden) $('name').value = $('myname').value; connect({ t: 'join', id: target.id, pin: $('pin').value }); };
 const isPrivate = () => $('create').querySelector('[name=vis]:checked').value === 'private';
 for (const r of $('create').querySelectorAll('[name=vis]')) r.onchange = () => { $('newpin').hidden = !isPrivate(); $('setpin').required = isPrivate(); if (isPrivate()) $('setpin').focus(); };
-for (const [k, d] of Object.entries(S.MODES)) { const l = document.createElement('label'), i = document.createElement('input'); l.className = 'pick'; i.type = 'radio'; i.name = 'mode'; i.value = k; i.onchange = () => { $('modeinfo').textContent = d.info; }; l.append(i, d.name); $('modes').append(l); }
+for (const [k, d] of Object.entries(S.MODES)) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'radio'; i.name = 'mode'; i.value = k; i.onchange = () => { $('modeinfo').textContent = d.info; }; l.append(i, d.name); $('modes').append(l); }
 const pickedMode = () => $('create').querySelector('[name=mode]:checked').value;
 const setPicked = (k) => { const i = $('create').querySelector(`[name=mode][value=${k}]`); i.checked = true; i.onchange(); }; setPicked(Object.hasOwn(S.MODES, store.get('zh-mode') || '') ? store.get('zh-mode') : 'normal');
 $('new').onclick = () => { $('title').value = `${$('name').value.trim() || 'Survivor'}'s server`; $('create').showModal(); $('title').select(); };
@@ -100,8 +101,8 @@ setInterval(refresh, 3000);
 function goTo(i) { if (lv !== i) { lv = i; level = LEVELS[i]; drawMap(); listParts(); } view.setLevel(i); partsKey = ''; }
 function onMessage(m) {
   if (m.t === 'hi') {
-    myId = m.id; keep({ id: m.server, key: m.key }); retryUntil = 0; awake(true); if (touch.on && snd.ac) soft = true; for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('menu').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); page('settings', false); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
-    link(m.server); $('info').textContent = `Server: ${m.title}, ${m.mode}` + (m.pin ? `, PIN ${m.pin}` : '') + (touch.on ? '.' : '. Copy the address bar to invite friends.'); invite = { title: 'ZombieHold', text: `Join my ZombieHold server "${m.title}"` + (m.pin ? `, PIN ${m.pin}` : '') };
+    myId = m.id; keep({ id: m.server, key: m.key }); retryUntil = 0; awake(true); if (touch.on && snd.ac) soft = true; for (const d of document.querySelectorAll('dialog[open]')) d.close(); $('menu').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); page(null); pausedAt = performance.now(); $('err').textContent = ''; document.activeElement.blur(); $('pause').hidden = locked(); voice.resume();
+    link(m.server); $('info').textContent = `Server: ${m.title}, ${m.mode}` + (m.pin ? `, PIN ${m.pin}` : '') + '.'; invite = { title: 'ZombieHold', text: `Join my ZombieHold server "${m.title}"` + (m.pin ? `, PIN ${m.pin}` : '') };
     return;
   }
   if (m.t !== 's') return;
@@ -187,7 +188,7 @@ const setMode = (m) => {
 addEventListener('keydown', (e) => {
   if (!me || e.metaKey || e.altKey) return; if (cur.ph === 'drive' && !['Escape', 'KeyT', 'KeyM', 'KeyV'].includes(e.code) && $('pause').hidden) return;
   if (shopping) { if (e.code === 'KeyB' || e.code === 'Escape') { if (!e.repeat) closeShop(); return; } if (!['KeyT', 'KeyN', 'KeyH', 'KeyM', 'KeyV'].includes(e.code)) return; }
-  if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { if ($('settings').hidden) resume(); else page('settings', false); } return; }
+  if (!$('pause').hidden) { if (e.code === 'Escape' && !e.repeat && performance.now() - pausedAt > 200) { resume(); } return; }
   if (e.code === 'Escape') { if (!e.repeat) pause(); return; }
   if (soft && !e.repeat) lock();
   if (e.ctrlKey || e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault(); // Ctrl is crouch: no save / bookmark / find dialogs
@@ -203,7 +204,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyB') openShop();
   else if (e.code === 'KeyE') use();
   else if (e.code === 'KeyV') voice.press(true);
-  else if (e.code === 'KeyM') snd.mute();
+  else if (e.code === 'KeyM') flipSound();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyQ') closeWheel(); if (e.code === 'KeyV') voice.press(false); });
 addEventListener('blur', () => { closeWheel(true); if (soft) pause(); for (const k in keys) keys[k] = false; mouse.down = mouse.aim = false; voice.key = false; touch.reset(); });
@@ -220,11 +221,18 @@ function lock() { if (touch.on) return; try { const p = cv.requestPointerLock();
 // play on without the lock (soft) and ask again on every click and key.
 function resume() { soft = true; $('pause').hidden = true; document.activeElement.blur(); snd.start(); goFull(); lock(); }
 function pause() {
-  if (!me || !$('pause').hidden) return; soft = false; mode = null; closeWheel(true); touch.reset(); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page('settings', false); $('pause').hidden = false;
+  if (!me || !$('pause').hidden) return; soft = false; mode = null; closeWheel(true); touch.reset(); mouse.down = mouse.clicked = mouse.aim = false; pausedAt = performance.now(); page(null); $('pause').hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
 }
-function page(id, on) { $('settings').hidden = !on; $('pausemain').hidden = on; }
-$('opensettings').onclick = () => page('settings', true); $('closesettings').onclick = () => page('settings', false);
+// Settings and Controls open on top of the home screen or the pause menu
+const SHEETS = ['settings', 'controls']; let opener = null;
+function page(id) { for (const k of SHEETS) $(k).hidden = k !== id; $('menu').inert = $('pause').inert = !!id; if (id) { opener = document.activeElement; $(id).querySelector('.done').focus({ preventScroll: true }); } else if (opener) { opener.focus({ preventScroll: true }); opener = null; } }
+for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => page(b.dataset.open);
+for (const k of SHEETS) { $(k).querySelector('.done').onclick = () => page(null); $(k).onclick = (e) => { if (e.target === $(k)) page(null); }; }
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && SHEETS.some((k) => !$(k).hidden)) { e.preventDefault(); e.stopImmediatePropagation(); page(null); } }, true);
+const showSound = () => { for (const b of document.querySelectorAll('[data-sound]')) b.setAttribute('aria-checked', !snd.muted); };
+function flipSound() { snd.mute(); store.set('zh-muted', snd.muted ? 1 : 0); showSound(); }
+snd.muted = store.get('zh-muted') === '1'; showSound(); for (const b of document.querySelectorAll('[data-sound]')) b.onclick = flipSound;
 $('defaults').onclick = () => { for (const [id, v] of [['sens', 1], ['hudsize', 1], ['vol', 0.8], ['voice', 1], ['mic', 'ptt']]) { const e = $(id); e.value = v; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input')); } };
 $('resume').onclick = resume; cv.onclick = () => { if (!touch.on && me && document.pointerLockElement !== cv && !shopping) lock(); };
 const hudSize = (v) => $('hud').style.setProperty('--size', v); $('hudsize').value = store.get('zh-hud') || 1; hudSize($('hudsize').value); $('hudsize').oninput = (e) => { hudSize(e.target.value); store.set('zh-hud', e.target.value); };
@@ -262,7 +270,7 @@ let steady = store.get('zh-steady') !== '0', drag = 1, invite = {}; // drag = lo
 $('steady').checked = steady; $('steady').onchange = (e) => { steady = e.target.checked; store.set('zh-steady', steady ? 1 : 0); };
 const touch = new Touch($('pad'), $('stick'), {
   look: (dx, dy) => { if (!me || !locked() || wheel.isOpen) return; const k = 0.006 * sens * drag * (view.fov / view.baseFov); look.a += dx * k; look.v = Math.max(-1.45, Math.min(1.45, look.v - dy * k * 0.8)); },
-  mode: (on) => { mouse.down = mouse.clicked = mouse.aim = false; wheel.hint = on ? 'Slide to choose' : 'Move the mouse to choose'; $('sens').parentElement.firstChild.data = on ? 'Look speed ' : 'Mouse speed '; $('mic').options[0].textContent = on ? 'Hold the button to talk' : 'Hold V to talk'; if (gear) for (const g of gear) g.icon = null; hud(); },
+  mode: (on) => { mouse.down = mouse.clicked = mouse.aim = false; wheel.hint = on ? 'Slide to choose' : 'Move the mouse to choose'; $('senslabel').textContent = on ? 'Look speed' : 'Mouse speed'; $('mic').options[0].textContent = on ? 'Hold the button to talk' : 'Hold V to talk'; if (gear) for (const g of gear) g.icon = null; hud(); },
 });
 for (const e of document.querySelectorAll('#touch [data-icon]')) e.innerHTML = TOUCH_ICONS[e.dataset.icon];
 const playing = () => me && locked() && cur.ph !== 'drive';
@@ -297,7 +305,10 @@ async function goFull() { // needs a tap. iPhones can't do this for a web page: 
   if (!touch.on || !document.documentElement.requestFullscreen) return;
   try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch (e) {}
 }
-$('invite').onclick = async () => { const o = { ...invite, url: location.href }; if (navigator.share) { try { await navigator.share(o); } catch (e) {} return; } try { await navigator.clipboard.writeText(`${o.text}: ${o.url}`); $('invite').textContent = 'Link copied'; } catch (e) { $('invite').textContent = 'Copy the link from the address bar'; } setTimeout(() => { $('invite').textContent = 'Invite friends'; }, 2500); };
+$('invite').onclick = async () => { // phones have a share sheet, computers get the link copied
+  const o = { ...invite, url: location.href }, say = (t) => { $('invite').querySelector('.val').textContent = t; }; if (touch.on && navigator.share) { try { await navigator.share(o); } catch (e) {} return; }
+  try { await navigator.clipboard.writeText(`${o.text}: ${o.url}`); say('Link copied'); } catch (e) { say('Copy the address bar'); } setTimeout(() => say(''), 2500);
+};
 $('full').hidden = !document.documentElement.requestFullscreen;
 $('tip').hidden = !(/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone);
 

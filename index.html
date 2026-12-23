@@ -11,33 +11,58 @@
 <meta name="theme-color" content="#101411">
 <style>
 @font-face{font-family:'Barlow Condensed';font-weight:600;src:url(fonts/barlow-condensed-600.woff2) format('woff2')}@font-face{font-family:'Barlow Condensed';font-weight:700;src:url(fonts/barlow-condensed-700.woff2) format('woff2')}
-:root{color-scheme:dark;--acc:#ffb52e;--red:#e2412f;--panel:rgba(14,17,15,.85)}
+:root{color-scheme:dark;--acc:#ffb52e;--red:#e2412f;--panel:rgba(14,17,15,.85);
+  /* menus. --g0 g1 g2 = surfaces from dark to light, --edge / --plate2 = the thick lower edge buttons press down onto */
+  --g0:#141914;--g1:#1e251f;--g2:#2b342c;--line:rgba(190,205,180,.16);--label2:rgba(228,234,218,.66);--plate:#404b41;--plate2:#1f2620;--edge:#94480c;--spring:cubic-bezier(.32,.72,0,1);
+  --menu:600 18px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;--tape:repeating-linear-gradient(-45deg,var(--acc) 0 12px,#14170f 12px 24px) 0 0/100% 8px no-repeat;
+  /* room for the notch and rounded corners */
+  --l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#101411;color:#eef0e8;font:15px/1.4 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 #c{position:fixed;inset:0;display:block}
 [hidden]{display:none!important}
 button,input{font:inherit;color:inherit}
-#menu{position:fixed;inset:0;background:rgba(8,10,9,.78);z-index:5;display:flex;justify-content:center;padding:clamp(16px,4vh,44px) 20px}
-#menu main{width:min(1080px,100%);display:flex;flex-direction:column;gap:18px;min-height:0}
-#menu header{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
-#menu h1{margin:0 auto 0 0;font-size:clamp(34px,5vw,56px);line-height:1;color:var(--acc);font-weight:900}
-#menu label,dialog label{display:grid;gap:4px;font-size:13px;color:#b9c0b4}
-#menu input,dialog input:not([type=radio]){padding:10px 12px;border-radius:8px;border:1px solid #475047;background:#0c0f0d;font-size:16px;color:#fff;width:100%}
-.go{padding:11px 20px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:16px;cursor:pointer}.go:hover{background:#ffc75f}.go.alt{background:#39413a;color:#fff}.go:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
-#servers{flex:1;min-height:0;overflow-y:auto;background:var(--panel);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px}
-#servers button{display:grid;grid-template-columns:minmax(0,1fr) 80px 110px 100px 80px;gap:16px;align-items:center;flex:none;text-align:left;padding:18px;border:0;border-radius:8px;background:#1a1f1b;cursor:pointer;font-size:16px}
-#servers button:hover:not(:disabled){background:#2a322b}#servers button:disabled{opacity:.45;cursor:default}
-#servers b{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#servers span{color:#cfd5c9}#servers .pin{color:var(--acc)}
-#servers p{margin:auto;text-align:center;color:#cfd5c9;font-size:18px;padding:24px}
-@media(max-width:640px){#servers button{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}#servers b{grid-column:1/-1}}
-dialog{border:0;border-radius:12px;background:#151a16;color:inherit;padding:24px;width:min(400px,92vw)}dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog form{display:grid;gap:14px}dialog h2{margin:0;color:var(--acc);overflow-wrap:anywhere}dialog .row{display:flex;gap:10px}dialog .row>*{flex:1}
-#create{width:min(540px,92vw)}fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0;margin-bottom:4px;font-size:13px;color:#b9c0b4}#modes{display:grid;grid-template-columns:repeat(4,auto);gap:8px}#modeinfo{margin:6px 0 0;font-size:14px;color:#cfd5c9}@media(max-width:560px){#modes{grid-template-columns:1fr 1fr}}@media(max-height:500px){#create{padding:12px 20px}#create form{gap:8px}#create h2,#modeinfo{display:none}#create .pick{padding:7px 10px}#create input#title,#create input#setpin{padding:7px 12px}}
-dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e8;padding:10px 12px;border:1px solid #475047;border-radius:8px;cursor:pointer}dialog .pick:has(:checked){border-color:var(--acc)}
-.pinbox{letter-spacing:.5em;font-variant-numeric:tabular-nums}
-#err{margin:0;min-height:1.4em}
-#err{color:#ff8a7a!important}
+/* ---- menus: shared pieces */
+#menu,.modal,dialog{font:var(--menu);letter-spacing:.01em}#menu button,.modal button,dialog button{border:0;cursor:pointer;touch-action:manipulation}#menu h1,#menu h2,#menu p,.modal h2,.modal p,dialog h2,dialog p{margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;margin-bottom:4px;padding:0 20px;border-radius:9px;background:var(--plate);box-shadow:0 4px 0 var(--plate2);color:#fff;font-size:19px;font-weight:700;text-transform:uppercase;white-space:nowrap;transition:transform .08s,box-shadow .08s,background .2s}
+.btn.go{background:var(--acc);color:#1b1204;box-shadow:0 4px 0 var(--edge)}.btn:active:not(:disabled){transform:translateY(4px);box-shadow:none}.btn:disabled{background:#262d27;color:rgba(228,234,218,.45);box-shadow:none;cursor:default}
+@media(hover:hover){.btn:hover:not(:disabled){background:#4f5c50}.btn.go:hover:not(:disabled){background:#ffc75f}button.lrow:hover:not(:disabled){background:rgba(190,205,180,.1)}}
+.btns{display:grid;gap:10px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.list{background:var(--g1);border-radius:12px;overflow:hidden}
+.lrow{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:6px 16px;background:none;text-align:left}.lrow+.lrow::before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line)}
+.lrow>span:first-child{flex:1;min-width:0}.lrow .val{color:var(--label2);text-align:right}.lrow small{display:block;margin-top:2px;font-size:15px;color:var(--label2)}button.lrow:active:not(:disabled){background:rgba(190,205,180,.18)}.lrow:focus-visible{outline-offset:-3px;border-radius:12px}
+.chev{flex:none;width:8px;height:13px;fill:none;stroke:var(--label2);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.sw{appearance:none;flex:none;width:52px;height:30px;margin:0;border-radius:8px;background:#0a0d0b;padding:3px;cursor:pointer;transition:background .2s}.sw::after{content:'';display:block;width:23px;height:24px;border-radius:6px;background:linear-gradient(90deg,transparent 7px,rgba(0,0,0,.22) 7px 9px,transparent 9px 14px,rgba(0,0,0,.22) 14px 16px,transparent 16px),#eef0e8;transition:transform .2s var(--spring)}[aria-checked=true]>.sw,.sw:checked{background:#5f9a35}[aria-checked=true]>.sw::after,.sw:checked::after{transform:translateX(23px)}
+.lrow input:not([type]){flex:1;min-width:0;padding:8px 0;border:0;background:none;color:#fff;font:var(--menu);text-align:right;outline:0}.lrow:has(input:not([type]):focus){box-shadow:inset 0 0 0 2px var(--acc);border-radius:12px}.lrow input::placeholder{color:rgba(228,234,218,.4)}
+.lrow input[type=range]{flex:1.5;min-width:0;height:30px;margin:0;accent-color:var(--acc)}.lrow select{max-width:60%;padding:8px 10px;border:0;border-radius:8px;background:var(--plate);color:#fff;font:var(--menu)}
+.lrow kbd{flex:none;min-width:30px;padding:4px 8px;border-radius:6px;background:var(--plate);box-shadow:0 2px 0 var(--plate2);color:#fff;font:700 16px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;text-align:center}.lrow kbd+kbd{margin-left:-6px}
+/* one choice out of a few: radio buttons with a plate that slides to the chosen one. --n = how many, --i = which */
+.seg{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));padding:3px;border-radius:10px;background:#0a0d0b}.seg::before{content:'';position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--n));border-radius:8px;background:var(--acc);transform:translateX(calc(var(--i,0)*100%));transition:transform .35s var(--spring)}
+.seg label{position:relative;display:grid;place-items:center;min-height:42px;border-radius:8px;color:var(--label2);cursor:pointer;transition:color .2s}.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}.seg label:has(:checked){color:#1b1204;font-weight:700}.seg label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+.seg:has(label:nth-child(2) :checked){--i:1}.seg:has(label:nth-child(3) :checked){--i:2}.seg:has(label:nth-child(4) :checked){--i:3}
+/* cards with warning tape along the top; the head stays when the rest scrolls */
+.panel{--pad:18px;width:min(440px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--plate) transparent;padding:0 var(--pad) var(--pad);border-radius:16px;background:var(--g0);color:#eef0e8;display:grid;gap:14px;align-content:start}.panel.wide{width:min(780px,100%)}
+dialog .head{margin-bottom:0!important}.head{position:sticky;top:0;z-index:2;margin:0 calc(var(--pad)*-1);padding:22px var(--pad) 6px;background:var(--tape),var(--g0);display:grid;grid-template-columns:1fr auto 1fr;align-items:center}.head h2{grid-column:2;font-size:28px;font-weight:700;line-height:1;text-transform:uppercase;text-align:center;overflow-wrap:anywhere}.head .done{justify-self:end;min-height:44px;margin:-6px -8px -6px 0;padding:0 10px;background:none;color:var(--acc);font-weight:700}
+.modal{position:fixed;inset:0;display:grid;place-items:center;padding:calc(var(--t) + 10px) calc(var(--r) + 12px) calc(var(--b) + 10px) calc(var(--l) + 12px);background:rgba(6,9,7,.6);grid-template-rows:minmax(0,1fr);animation:fade .25s}.modal>.panel{animation:up .4s var(--spring) backwards}@keyframes fade{from{opacity:0}}@keyframes up{from{opacity:0;transform:translateY(24px)}}
+#pause{z-index:4}#settings,#controls{z-index:6}#pause .foot,.foot{font-size:16px;color:var(--label2);text-align:center;text-wrap:balance}#controls .list{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;background:none}#controls .lrow{background:var(--g1);min-height:44px}#controls .lrow::before{display:none}#controls .lrow{border-bottom:1px solid var(--g0)}
+/* ---- home: the game keeps turning behind it */
+#menu{position:fixed;inset:0;z-index:5;overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--t) + 24px) calc(var(--r) + 24px) calc(var(--b) + 24px) calc(var(--l) + 24px);background:linear-gradient(90deg,rgba(7,10,8,.66),rgba(7,10,8,.16))}
+#menu main{min-height:100%;width:min(1080px,100%);margin:0 auto;display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:clamp(20px,5vw,72px);align-items:center}
+#home{display:grid;gap:14px;animation:up .5s var(--spring) backwards}#menu h1{font-size:clamp(76px,9vw,112px);line-height:.8;font-weight:700;letter-spacing:-.005em;text-transform:uppercase;color:var(--acc);text-shadow:0 1px 0 var(--edge),0 2px 0 var(--edge),0 3px 0 var(--edge),0 4px 0 var(--edge),0 5px 0 var(--edge),0 14px 30px rgba(0,0,0,.6)}#menu h1 span{display:block;margin-top:.09em;color:#f6f5ec;text-shadow:0 1px 0 #4a5049,0 2px 0 #4a5049,0 3px 0 #4a5049,0 4px 0 #4a5049,0 5px 0 #4a5049,0 14px 30px rgba(0,0,0,.6)}
+#slogan{margin:8px 0 6px!important;font-size:21px;color:#e6eadf;text-shadow:0 1px 8px #000}#home .list,#lobby{background:rgba(20,25,20,.88)}#new{min-height:56px;font-size:23px}#tip{font-size:15px;color:var(--label2)}
+#lobby{height:min(560px,calc(100dvh - var(--t) - var(--b) - 48px));display:flex;flex-direction:column;border-radius:16px;overflow:hidden;animation:up .5s .08s var(--spring) backwards}#lobby h2{flex:none;padding:24px 18px 12px;background:var(--tape);font-size:28px;font-weight:700;line-height:1;text-transform:uppercase}
+#servers{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--plate) transparent;display:flex;flex-direction:column}#servers .lrow{flex:none;min-height:66px;padding:10px 18px}#servers .lrow:first-child{border-top:1px solid var(--line)}#servers .lrow:disabled{opacity:.5;cursor:default}
+#servers b{display:block;font-size:22px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#servers .lock{flex:none;width:20px;height:20px;fill:var(--acc)}#servers .val{flex:none;font-variant-numeric:tabular-nums}
+.pips{display:flex;gap:3px;margin-top:6px;justify-content:flex-end}.pips i{width:10px;height:6px;border-radius:1px;transform:skewX(-20deg);background:rgba(190,205,180,.25)}.pips i.on{background:var(--acc)}#servers p{margin:auto;padding:24px;max-width:16em;text-align:center;font-size:20px;color:var(--label2);text-wrap:balance}
+/* ---- create and join */
+dialog{border:0;color:inherit}dialog.panel:not([open]){display:none}dialog.panel{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 20px)}dialog[open]{animation:up .35s var(--spring)}dialog::backdrop{background:rgba(6,9,7,.65)}dialog form{display:grid;gap:14px}dialog label:not(.seg label),legend{display:grid;gap:6px;font-size:16px;color:var(--label2)}fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0 0 6px}#modeinfo{margin-top:8px!important;font-size:16px;color:var(--label2);text-align:center}
+dialog input:not([type=radio]){width:100%;height:48px;padding:0 14px;border:2px solid transparent;border-radius:10px;background:#0a0d0b;color:#fff;font:var(--menu);font-size:20px;outline:0}dialog input:not([type=radio]):focus{border-color:var(--acc)}.pinbox{letter-spacing:.5em;font-variant-numeric:tabular-nums}
+@media(max-height:560px){#menu{padding:calc(var(--t) + 10px) calc(var(--r) + 16px) calc(var(--b) + 10px) calc(var(--l) + 16px)}#menu main{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px}#home{gap:9px}#menu h1{font-size:clamp(46px,8.4vw,68px);line-height:.95}#menu h1 span{display:inline;margin:0}#slogan{display:none}#home .lrow{min-height:44px}#new{min-height:50px;font-size:21px}#lobby{height:calc(100dvh - var(--t) - var(--b) - 20px)}#lobby h2{padding:18px 16px 8px;font-size:23px}
+  .panel{--pad:14px;gap:10px}.head{padding-top:16px}.head h2{font-size:23px}.modal>.panel{width:min(660px,100%)}#pause .panel{grid-template-columns:1fr 1fr}#pause .head,#pause .foot{grid-column:1/-1}dialog form{gap:9px}#create .head h2{font-size:20px}#create .head{padding:12px 0 0}#modeinfo{display:none}legend{padding-bottom:4px}.seg label{min-height:36px}dialog input:not([type=radio]){height:40px}dialog .btn{min-height:42px}#create label:not(.seg label){grid-template-columns:auto 1fr;align-items:center;gap:12px}}
+@media(max-width:640px){#menu main{grid-template-columns:minmax(0,1fr);align-content:start;gap:18px}#lobby{height:auto;min-height:220px}#menu h1{font-size:clamp(72px,25vw,104px)}#controls .list{grid-template-columns:1fr}.seg label{font-size:17px}}
+@media(prefers-reduced-motion:reduce){#home,#lobby,.modal,.modal>.panel,dialog[open]{animation:none}.seg::before,.sw::after{transition:none}}
+#err{min-height:1.2em;color:#ff9a8c;text-shadow:0 1px 6px #000}
 #hud{pointer-events:none;position:fixed;inset:0}
 #hud{font:600 calc(clamp(12px,.84vw,28px)*var(--size,1))/1.2 "Barlow Condensed","Arial Narrow",sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.85);letter-spacing:.02em}
 #hud .corner{position:absolute;width:32em;height:16em}#hud .corner.l{left:0;bottom:0;background:radial-gradient(ellipse at 0 100%,rgba(0,0,0,.6),transparent 70%)}#hud .corner.r{right:0;bottom:0;background:radial-gradient(ellipse at 100% 100%,rgba(0,0,0,.7),transparent 70%)}
@@ -74,17 +99,17 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #story b{display:block;font-size:2.4em;line-height:1;text-transform:uppercase;color:var(--acc);margin-bottom:.15em}#story b:empty{display:none}.film #story{bottom:14.5vh}
 #skip{position:fixed;right:24px;bottom:3.5vh;z-index:2;color:#c9cfc3;font:600 18px "Barlow Condensed","Arial Narrow",sans-serif}
 .film #hud{visibility:hidden}.film::before,.film::after{content:'';position:fixed;left:0;right:0;height:11vh;background:#000;z-index:1;pointer-events:none}.film::before{top:0}.film::after{bottom:0}
-#shop{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.55);z-index:3;padding:16px}
-#shopbox{font:600 16px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;background:#121613;border-top:3px solid var(--acc);width:min(980px,100%);max-height:100%;overflow-y:auto;padding:18px 22px 22px;outline:0}
-#shopbox header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px}#shopbox h2{margin:0 auto 0 0;font-size:34px;line-height:1;text-transform:uppercase}#shopbox header p{margin:0;display:grid;text-align:right;font-size:14px;color:#a9b0a3}#shopbox header b{font-size:26px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}#shopbox #shopcash{color:var(--acc)}#shoptime.soon{color:#ff5a48}
-#shopdone{border:1px solid #58615a;background:none;color:#fff;font:inherit;font-size:17px;padding:8px 14px;cursor:pointer}#shopdone:hover{background:#2a322b}#shopdone kbd{font:inherit;background:#eef0e8;color:#14170f;border-radius:3px;padding:0 6px;margin-left:6px}
+#shop{position:fixed;inset:0;display:grid;place-items:center;grid-template-rows:minmax(0,1fr);background:rgba(6,9,7,.6);z-index:3;padding:calc(var(--t) + 12px) calc(var(--r) + 12px) calc(var(--b) + 12px) calc(var(--l) + 12px)}
+#shopbox{font:var(--menu);font-size:16px;width:min(1000px,100%);display:block;outline:0}
+#shopbox .head{display:flex;gap:28px;padding-bottom:10px}#shopbox h2{margin:0 auto 0 0;font-size:34px}#shopbox .head p{margin:0;display:grid;text-align:right;font-size:15px;color:var(--label2)}#shopbox .head b{font-size:26px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}#shopbox #shopcash{color:var(--acc)}#shoptime.soon{color:#ff5a48}
+#shopdone{border:0;cursor:pointer}#shopdone kbd{font:inherit;font-size:.85em;background:#1b1204;color:var(--acc);border-radius:4px;padding:1px 7px;margin-left:9px}
 #goods section{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}#goods h3{grid-column:1/-1;margin:16px 0 0;font-size:18px;color:#c9cfc3}@media(max-width:820px){#goods section{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.card{display:flex;flex-direction:column;background:#1c221d;padding:10px 12px 12px;border:1px solid transparent}.card:hover{border-color:#58615a}.card.owned{background:#171c18}
+.card{display:flex;flex-direction:column;background:var(--g1);padding:10px 12px 12px;border-radius:12px;overflow:hidden}.card.owned{background:#171c18}
 .card .name{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.card .name b{font-size:21px;font-weight:700;text-transform:uppercase}.card .name span{color:#c9cfc3;font-variant-numeric:tabular-nums}
 .card .stage{position:relative;display:grid;place-items:center;height:78px;margin:8px -12px;background:radial-gradient(ellipse at 50% 60%,#39433a,#222923 75%)}.card .stage svg{height:48px;width:auto;max-width:86%}.card.owned .stage svg{color:var(--acc)}
-.card .stage button{position:absolute;right:6px;bottom:6px;font-size:14px;padding:2px 7px;background:#121613;color:#e4e8df}
+.card .stage button{position:absolute;right:6px;bottom:6px;font-size:15px;padding:4px 9px;border-radius:7px;background:var(--g0);color:#e4e8df}
 .card .bar{margin-top:8px;height:5px;background:#39433a}.card .bar i{background:var(--acc)}.card p{margin:0;color:#b9c0b4;font-size:15px}
-.card .acts{display:flex;gap:6px;margin-top:auto;padding-top:10px}.card button{border:0;font:inherit;cursor:pointer}.card .acts button{flex:1;font-size:18px;font-weight:700;padding:7px 4px;background:var(--acc);color:#1b1204;white-space:nowrap;font-variant-numeric:tabular-nums}.card button:hover:not(:disabled){filter:brightness(1.15)}.card .acts button:disabled{background:#2b332c;color:#c9cfc3;cursor:default}.card .acts button.short{color:#ff8a7a}
+.card .acts{display:flex;gap:6px;margin-top:auto;padding-top:10px}.card button{border:0;font:inherit;cursor:pointer}.card .acts button{flex:1;font-size:18px;font-weight:700;padding:7px 4px;margin-bottom:3px;border-radius:8px;box-shadow:0 3px 0 var(--edge);transition:transform .08s,box-shadow .08s;background:var(--acc);color:#1b1204;white-space:nowrap;font-variant-numeric:tabular-nums}.card button:hover:not(:disabled){filter:brightness(1.15)}.card .acts button:active:not(:disabled){transform:translateY(3px);box-shadow:none}.card .acts button:disabled{box-shadow:none;background:var(--g2);color:#c9cfc3;cursor:default}.card .acts button.short{color:#ff8a7a}
 #big{position:absolute;top:28%;width:100%;text-align:center;font-size:2.8em;font-weight:700}
 #cross{position:absolute;left:50%;top:50%}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
@@ -93,16 +118,9 @@ dialog .pick{display:flex;gap:8px;align-items:center;font-size:16px;color:#eef0e
 #mark{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px;opacity:0;transform:rotate(45deg);--c:#fff;background:linear-gradient(var(--c),var(--c)) 50% 0/3px 11px no-repeat,linear-gradient(var(--c),var(--c)) 50% 100%/3px 11px no-repeat,linear-gradient(var(--c),var(--c)) 0 50%/11px 3px no-repeat,linear-gradient(var(--c),var(--c)) 100% 50%/11px 3px no-repeat}
 #pain{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 160px 40px #b3140a}
 #bite{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}#bite::after{content:'';position:absolute;left:-45px;top:-190px;width:90px;height:16px;border-radius:50% 50% 0 0;background:#ff3b28}
-#pause{position:fixed;inset:0;display:grid;place-items:center;background:rgba(8,10,9,.55);z-index:4}
-#pause div{background:var(--panel);padding:22px 26px;border-radius:12px;width:min(400px,92vw);max-height:96vh;overflow-y:auto;display:grid;gap:12px}
-#pause #settings{width:min(620px,92vw)}#pause .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0;width:auto;background:none}#pause #settings label{display:grid;grid-template-columns:110px 1fr;white-space:nowrap}#pause h3{margin:6px 0 0;font-size:16px}#pause dl.mouseonly{display:grid}#pause dl.touchonly{display:none}#pause .steady{display:none!important}.touch #pause .steady{display:grid!important}.touch #pause dl.mouseonly{display:none}#pause dl{margin:0;grid-template-columns:auto 1fr auto 1fr;gap:6px 14px;font-size:14px;color:#cfd5c9}#pause dt{color:#fff;font-weight:700}#pause dd{margin:0}@media(max-width:560px){#pause dl{grid-template-columns:auto 1fr}}
-#pause h2{margin:0;color:var(--acc)}#pause p{margin:0;color:#cfd5c9}#pause label{display:flex;gap:10px;align-items:center}#pause input{flex:1}
-#pause button{padding:12px;border:0;border-radius:8px;background:var(--acc);color:#1b1204;font-weight:800;font-size:17px;cursor:pointer}#pause button+button{background:#39413a;color:#fff}
-#pause select{flex:1;font:inherit;padding:8px;border-radius:8px;border:1px solid #475047;background:#0c0f0d;color:#fff}
-/* ---- touch: body.touch, see js/touch.js. --l --r --t --b = room for the notch and rounded corners */
-:root{--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px)}
-input{-webkit-user-select:text;user-select:text}#pad,#touch,#turn,.touchonly{display:none}
-.touch{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:manipulation}.touch #pad{display:block;position:fixed;inset:0;touch-action:none}.touch .touchonly{display:block}.touch #pause dl.touchonly,.touch #pause .steady{display:grid}.touch .mouseonly{display:none}
+/* ---- touch: body.touch, see js/touch.js. */
+input{-webkit-user-select:text;user-select:text}#pad,#touch,#turn{display:none}body:not(.touch) .touchonly,.touch .mouseonly{display:none!important}
+.touch{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;touch-action:manipulation}.touch #pad{display:block;position:fixed;inset:0;touch-action:none}
 .playing.touch #touch{display:block}#touch{position:fixed;inset:0;pointer-events:none}.film #touch,.film #pad{display:none!important}
 #touch button,.touch #gear>div{position:fixed;display:grid;place-items:center;width:var(--s,50px);height:var(--s,50px);padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.38);background:rgba(12,15,13,.5);color:#fff;pointer-events:auto;touch-action:none}
 #touch button svg,#touch button svg *,.touch #gear *{pointer-events:none}#touch button svg{width:52%;height:52%}#touch button.down,.touch #gear>.down{background:rgba(255,255,255,.32)}#touch button.lit,.touch #gear>.on{border-color:var(--acc);color:var(--acc)}
@@ -124,13 +142,11 @@ body:not(.playing) #stick{display:none}
 .touch:has(#wheel:not([hidden])) #tprep,.touch:has(#wheel:not([hidden])) #story,.touch:has(#story:not([hidden])) #help,.touch:has(#wheel:not([hidden])) #help{visibility:hidden}.touch #story{font-size:clamp(15px,4.4vh,26px)}.touch:not(.film) #story{width:23em;bottom:calc(var(--b) + 78px)}.touch:not(.film) #story b{font-size:1.7em}
 .touch:has(#prompt:not([hidden])) #story{visibility:hidden}
 .touch #skip{padding:12px 16px;right:calc(var(--r) + 12px);bottom:0;touch-action:none}
-.touch #menu{padding:calc(var(--t) + 12px) calc(var(--r) + 16px) calc(var(--b) + 12px) calc(var(--l) + 16px)}.touch #menu main{gap:10px}.touch #menu h1{font-size:clamp(28px,5vw,48px)}.touch #servers button{padding:14px}#tip{margin:0;font-size:13px;color:#b9c0b4}
-.touch #shop{padding:calc(var(--t) + 6px) calc(var(--r) + 8px) calc(var(--b) + 6px) calc(var(--l) + 8px)}.touch #shopbox,.touch #pause div,.touch #servers{overscroll-behavior:contain;touch-action:pan-y}.touch #shopbox{padding:0 14px 14px}.touch #shopbox header{position:sticky;top:0;z-index:1;background:#121613;padding:8px 0;flex-wrap:nowrap}.touch #shopdone{min-height:44px;padding:8px 22px;background:var(--acc);color:#1b1204;font-weight:700}.touch #shopdone kbd{display:none}.touch .card .acts button{min-height:42px}.touch .card .stage button{padding:9px 12px}
-.touch #pause input[type=range]{height:32px}.touch #pause input[type=checkbox]{flex:none;width:24px;height:24px;margin:0}
+.touch #shop{padding:calc(var(--t) + 6px) calc(var(--r) + 8px) calc(var(--b) + 6px) calc(var(--l) + 8px)}.touch #shopbox,.touch .panel,.touch #servers,.touch #menu{touch-action:pan-y}.touch #shopdone kbd{display:none}.touch .card .acts button{min-height:42px}.touch .card .stage button{padding:9px 12px}
 @media(max-height:500px){.touch #shopbox h2{font-size:26px}.touch #goods section{grid-template-columns:repeat(4,minmax(0,1fr))}.touch .card{padding:8px 10px 10px}.touch .card .stage{height:52px;margin:6px -10px}.touch .card .stage svg{height:36px}.touch .card .stage button{padding:7px 9px}.touch .card p{font-size:14px}.touch .card .name b{font-size:18px}
-.touch #pausemain{width:min(620px,92vw);grid-template-columns:1fr 1fr}.touch #pausemain>h2,.touch #pausemain>p{grid-column:1/-1}}
+}
 @media(max-width:940px){.touch .card .acts button{font-size:15px;padding:7px 2px}}@media(max-width:740px){.touch #me{left:calc(50% - 14em)}.touch #gun{left:calc(50% - 1.2em)}}
-@media(orientation:portrait){.playing.touch #turn{display:grid;position:fixed;inset:0;z-index:6;place-content:center;justify-items:center;gap:14px;background:#101411;text-align:center;font:700 26px "Barlow Condensed","Arial Narrow",sans-serif;padding:24px}#turn svg{width:84px;height:84px;color:var(--acc)}.touch #menu h1{flex-basis:100%}}
+@media(orientation:portrait){.playing.touch #turn{display:grid;position:fixed;inset:0;z-index:6;place-content:center;justify-items:center;gap:14px;background:#101411;text-align:center;font:700 26px "Barlow Condensed","Arial Narrow",sans-serif;padding:24px}#turn svg{width:84px;height:84px;color:var(--acc)}}
 </style>
 </head>
 <body>
@@ -162,60 +178,68 @@ body:not(.playing) #stick{display:none}
 </div>
 <div id="turn"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="14" width="32" height="18" rx="3"/><path d="M12 8a12 12 0 0 1 16 0M28 3v5h-5"/></svg>Turn your phone sideways to play</div>
 <div id="fade"></div><div id="story" hidden><b></b><span></span></div><div id="skip" hidden></div>
-<div id="shop" hidden><div id="shopbox" role="dialog" aria-labelledby="shoptitle" tabindex="-1">
-  <header><h2 id="shoptitle">Shop</h2><p>Next wave<b id="shoptime"></b></p><p>Cash<b id="shopcash"></b></p><button id="shopdone" type="button">Done<kbd>B</kbd></button></header>
+<div id="shop" hidden><div id="shopbox" class="panel" role="dialog" aria-labelledby="shoptitle" tabindex="-1">
+  <header class="head"><h2 id="shoptitle">Shop</h2><p>Next wave<b id="shoptime"></b></p><p>Cash<b id="shopcash"></b></p><button id="shopdone" class="btn go" type="button">Done<kbd>B</kbd></button></header>
   <div id="goods"></div>
 </div></div>
-<div id="pause" hidden>
-<div id="pausemain">
-  <h2>Paused</h2>
-  <p id="info"></p><p>The game keeps going while this menu is open.</p>
-  <button id="resume">Play</button><button id="opensettings">Settings</button><button id="invite" class="touchonly">Invite friends</button><button id="full">Play in fullscreen</button><button id="leave">Leave server</button>
-</div>
-<div id="settings" hidden>
-  <h2>Settings</h2>
-  <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
-  <label>HUD size <input id="hudsize" type="range" min="0.7" max="1.5" step="0.05"></label>
-  <label>Volume <input id="vol" type="range" min="0" max="1" step="0.02"></label>
-  <label>Voice volume <input id="voice" type="range" min="0" max="2" step="0.05"></label>
-  <label>Voice chat <select id="mic"><option value="ptt">Hold V to talk</option><option value="open">Always on</option><option value="off">Microphone off</option></select></label>
-  <label class="touchonly steady">Aim assist <input id="steady" type="checkbox"></label>
-  <h3>Controls</h3>
-  <dl class="touchonly">
-    <dt>Left thumb</dt><dd>Move. Push all the way forward to run</dd><dt>Right thumb</dt><dd>Drag to look, also while shooting</dd>
-    <dt>Tap the gun</dt><dd>Switch gun</dd><dt>Building</dt><dd>Hold and slide to choose. Tap: last building</dd>
-  </dl>
-  <dl class="mouseonly">
-    <dt>WASD</dt><dd>Move</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, hold to keep hopping</dd><dt>Ctrl, C</dt><dd>Crouch</dd>
-    <dt>Mouse</dt><dd>Left shoots, right aims</dd><dt>1-5, wheel</dt><dd>Switch gun</dd><dt>R</dt><dd>Reload</dd><dt>B</dt><dd>Shop, between waves</dd>
-    <dt>E</dt><dd>Buy a gun or ammo from a wall, get in the car</dd>
-    <dt>Q</dt><dd>Hold: build wheel. Tap: last building</dd><dt>G</dt><dd>Throw a grenade</dd><dt>Z, X</dt><dd>Repair, pick up</dd>
-    <dt>T</dt><dd>Ready</dd><dt>N</dt><dd>Start the wave now (host)</dd><dt>H</dt><dd>Shout for help</dd><dt>V</dt><dd>Talk to players near you</dd><dt>Tab, M</dt><dd>Scoreboard, mute</dd>
-  </dl>
-  <div class="two"><button id="closesettings">Back</button><button id="defaults">Reset to defaults</button></div>
-</div></div>
 <div id="menu"><main>
-  <header>
-    <h1>ZOMBIEHOLD</h1>
-    <label>Your name<input id="name" maxlength="14" autocomplete="off"></label>
-    <button id="new" class="go" type="button">Create server</button>
-  </header>
-  <p id="err" role="status"></p><p id="tip" hidden>For a full screen on iPhone: tap Share, then Add to Home Screen.</p>
-  <div id="servers"><p>Loading servers...</p></div>
+  <div id="home">
+    <h1>Zombie<span>Hold</span></h1>
+    <p id="slogan">Fix the car, hold off the dead, drive out.</p>
+    <div class="list">
+      <label class="lrow"><span>Your name</span><input id="name" maxlength="14" autocomplete="off" placeholder="Survivor"></label>
+      <button type="button" class="lrow" data-open="settings"><span>Settings</span><svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>
+      <button type="button" class="lrow" data-open="controls"><span>Controls</span><svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>
+      <button type="button" class="lrow" data-sound role="switch"><span>Sound</span><span class="sw"></span></button>
+    </div>
+    <button id="new" class="btn go" type="button">Create server</button>
+    <p id="err" role="status"></p><p id="tip" hidden>For a full screen on iPhone: tap Share, then Add to Home Screen.</p>
+  </div>
+  <section id="lobby" aria-labelledby="lobbytitle"><h2 id="lobbytitle">Servers</h2><div id="servers"><p>Loading servers...</p></div></section>
 </main></div>
-<dialog id="create"><form method="dialog">
-  <h2>Create server</h2>
+<div id="pause" class="modal" role="dialog" aria-label="Paused" hidden><div class="panel">
+  <div class="head"><h2>Paused</h2></div>
+  <p class="foot"><span id="info"></span> The game keeps going while this menu is open.</p>
+  <div class="list">
+    <button type="button" class="lrow" data-open="settings"><span>Settings</span><svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>
+    <button type="button" class="lrow" data-open="controls"><span>Controls</span><svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>
+    <button type="button" class="lrow" data-sound role="switch"><span>Sound</span><span class="sw"></span></button>
+    <button type="button" class="lrow" id="invite"><span>Invite friends</span><span class="val"></span><svg class="chev" viewBox="0 0 8 13" aria-hidden="true"><path d="m1.5 1.5 5 5-5 5"/></svg></button>
+  </div>
+  <div class="btns"><button type="button" id="resume" class="btn go">Play</button><button type="button" id="full" class="btn">Full screen</button><button type="button" id="leave" class="btn">Leave server</button></div>
+</div></div>
+<div id="settings" class="modal" role="dialog" aria-label="Settings" hidden><div class="panel">
+  <div class="head"><h2>Settings</h2><button type="button" class="done">Done</button></div>
+  <div class="list">
+    <label class="lrow"><span id="senslabel">Mouse speed</span><input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+    <label class="lrow touchonly"><span>Aim assist</span><input id="steady" class="sw" type="checkbox"></label>
+    <label class="lrow"><span>HUD size</span><input id="hudsize" type="range" min="0.7" max="1.5" step="0.05"></label>
+  </div>
+  <div class="list">
+    <label class="lrow"><span>Volume</span><input id="vol" type="range" min="0" max="1" step="0.02"></label>
+    <label class="lrow"><span>Voice volume</span><input id="voice" type="range" min="0" max="2" step="0.05"></label>
+    <label class="lrow"><span>Voice chat</span><select id="mic"><option value="ptt">Hold V to talk</option><option value="open">Always on</option><option value="off">Microphone off</option></select></label>
+  </div>
+  <button type="button" id="defaults" class="btn">Reset to defaults</button>
+</div></div>
+<div id="controls" class="modal" role="dialog" aria-label="Controls" hidden><div class="panel wide">
+  <div class="head"><h2>Controls</h2><button type="button" class="done">Done</button></div>
+  <div class="list mouseonly"><div class="lrow"><span>Move</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><div class="lrow"><span>Run</span><kbd>Shift</kbd></div><div class="lrow"><span>Jump, hold to keep hopping</span><kbd>Space</kbd></div><div class="lrow"><span>Crouch</span><kbd>Ctrl</kbd><kbd>C</kbd></div><div class="lrow"><span>Shoot</span><kbd>Left click</kbd></div><div class="lrow"><span>Aim</span><kbd>Right click</kbd></div><div class="lrow"><span>Reload</span><kbd>R</kbd></div><div class="lrow"><span>Switch gun</span><kbd>1-5</kbd><kbd>Wheel</kbd></div><div class="lrow"><span>Buy from a wall, get in the car</span><kbd>E</kbd></div><div class="lrow"><span>Shop, between waves</span><kbd>B</kbd></div><div class="lrow"><span>Hold: build wheel. Tap: last building</span><kbd>Q</kbd></div><div class="lrow"><span>Repair, pick up</span><kbd>Z</kbd><kbd>X</kbd></div><div class="lrow"><span>Throw a grenade</span><kbd>G</kbd></div><div class="lrow"><span>Shout for help</span><kbd>H</kbd></div><div class="lrow"><span>Ready</span><kbd>T</kbd></div><div class="lrow"><span>Start the wave now (host)</span><kbd>N</kbd></div><div class="lrow"><span>Talk to players near you</span><kbd>V</kbd></div><div class="lrow"><span>Scoreboard, sound on or off</span><kbd>Tab</kbd><kbd>M</kbd></div></div>
+  <div class="list touchonly"><div class="lrow"><span>Move</span><span class="val">Left thumb</span></div><div class="lrow"><span>Run</span><span class="val">Push all the way forward</span></div><div class="lrow"><span>Look, also while shooting</span><span class="val">Drag on the right</span></div><div class="lrow"><span>Switch gun</span><span class="val">Tap the gun</span></div><div class="lrow"><span>Choose a building</span><span class="val">Hold the button, slide</span></div><div class="lrow"><span>Last building</span><span class="val">Tap the button</span></div></div>
+</div></div>
+<dialog id="create" class="panel"><form method="dialog">
+  <div class="head"><h2>Create server</h2></div>
   <label>Server name<input id="title" maxlength="28" autocomplete="off"></label>
-  <div class="row"><label class="pick"><input type="radio" name="vis" value="public" checked>Public</label><label class="pick"><input type="radio" name="vis" value="private">Private</label></div>
-  <fieldset><legend>Difficulty</legend><div id="modes"></div><p id="modeinfo" aria-live="polite"></p></fieldset>
+  <div class="seg" style="--n:2" role="radiogroup" aria-label="Who can join"><label><input type="radio" name="vis" value="public" checked>Public</label><label><input type="radio" name="vis" value="private">Private</label></div>
   <label id="newpin" hidden>4-digit PIN<input id="setpin" class="pinbox" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="4 digits"></label>
-  <div class="row"><button class="go alt" type="button" data-close>Cancel</button><button class="go">Create</button></div>
+  <fieldset><legend>Difficulty</legend><div id="modes" class="seg" style="--n:4"></div><p id="modeinfo" aria-live="polite"></p></fieldset>
+  <div class="two"><button class="btn" type="button" data-close>Cancel</button><button class="btn go">Create</button></div>
 </form></dialog>
-<dialog id="enter"><form method="dialog">
-  <h2 id="entername"></h2>
+<dialog id="enter" class="panel"><form method="dialog">
+  <div class="head"><h2 id="entername"></h2></div>
   <label id="askname">Your name<input id="myname" maxlength="14" autocomplete="off"></label>
   <label id="askpin">PIN<input id="pin" class="pinbox" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" title="4 digits"></label>
-  <div class="row"><button class="go alt" type="button" data-close>Cancel</button><button class="go">Join</button></div>
+  <div class="two"><button class="btn" type="button" data-close>Cancel</button><button class="btn go">Join</button></div>
 </form></dialog>
 <script src="js/shared.js"></script>
 <script type="module" src="js/client.js"></script>
